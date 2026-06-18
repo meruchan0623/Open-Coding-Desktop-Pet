@@ -11,7 +11,9 @@ struct CodexRolloutParserTests {
         {"type":"response_item","payload":{"message":"working"}}
         """
 
-        #expect(CodexRolloutParser.parse(jsonl: jsonl).state == .running)
+        let status = CodexRolloutParser.parse(jsonl: jsonl)
+        #expect(status.state == .running)
+        #expect(status.matchedEvent == "response_item")
     }
 
     @Test("approval wait maps to waiting")
@@ -21,7 +23,9 @@ struct CodexRolloutParserTests {
         {"type":"event_msg","payload":{"type":"waitingOnApproval","message":"need approval"}}
         """
 
-        #expect(CodexRolloutParser.parse(jsonl: jsonl).state == .waiting)
+        let status = CodexRolloutParser.parse(jsonl: jsonl)
+        #expect(status.state == .waiting)
+        #expect(status.matchedEvent == "waitingOnApproval")
     }
 
     @Test("error maps to failed")
@@ -31,7 +35,9 @@ struct CodexRolloutParserTests {
         {"type":"event_msg","payload":{"type":"tool_call_error","message":"boom"}}
         """
 
-        #expect(CodexRolloutParser.parse(jsonl: jsonl).state == .failed)
+        let status = CodexRolloutParser.parse(jsonl: jsonl)
+        #expect(status.state == .failed)
+        #expect(status.matchedEvent == "tool_call_error")
     }
 
     @Test("review text maps to review")
@@ -40,7 +46,9 @@ struct CodexRolloutParserTests {
         {"type":"event_msg","payload":{"type":"agent_message","message":"Ready for review"}}
         """
 
-        #expect(CodexRolloutParser.parse(jsonl: jsonl).state == .review)
+        let status = CodexRolloutParser.parse(jsonl: jsonl)
+        #expect(status.state == .review)
+        #expect(status.matchedEvent == "agent_message")
     }
 
     @Test("task complete maps to idle")
@@ -50,6 +58,20 @@ struct CodexRolloutParserTests {
         {"type":"event_msg","payload":{"type":"task_complete","message":"done"}}
         """
 
-        #expect(CodexRolloutParser.parse(jsonl: jsonl).state == .idle)
+        let status = CodexRolloutParser.parse(jsonl: jsonl)
+        #expect(status.state == .idle)
+        #expect(status.matchedEvent == "task_complete")
+    }
+
+    @Test("task complete after running returns idle")
+    func taskCompleteAfterRunning() {
+        let jsonl = """
+        {"type":"event_msg","payload":{"type":"task_started"}}
+        {"type":"event_msg","payload":{"type":"task_complete","message":"done"}}
+        """
+
+        let status = CodexRolloutParser.parse(jsonl: jsonl)
+        #expect(status.state == .idle)
+        #expect(status.matchedEvent == "task_complete")
     }
 }

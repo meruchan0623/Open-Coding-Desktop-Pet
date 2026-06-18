@@ -3,10 +3,12 @@ import Foundation
 public struct CodexRolloutStatus: Equatable, Sendable {
     public var state: NormalizedPetState
     public var summary: String?
+    public var matchedEvent: String?
 
-    public init(state: NormalizedPetState, summary: String? = nil) {
+    public init(state: NormalizedPetState, summary: String? = nil, matchedEvent: String? = nil) {
         self.state = state
         self.summary = summary
+        self.matchedEvent = matchedEvent
     }
 }
 
@@ -14,26 +16,31 @@ public enum CodexRolloutParser {
     public static func parse(jsonl: String) -> CodexRolloutStatus {
         var state: NormalizedPetState = .idle
         var summary: String?
+        var matchedEvent: String?
 
         for rawLine in jsonl.split(separator: "\n", omittingEmptySubsequences: true) {
             let line = String(rawLine)
             let normalized = line.lowercased()
+            let eventType = extractEventType(from: line)
 
             if isWaiting(normalized) {
                 state = .waiting
                 summary = extractMessage(from: line) ?? "Waiting for user input"
+                matchedEvent = eventType ?? "waiting"
                 continue
             }
 
             if isFailure(normalized) {
                 state = .failed
                 summary = extractMessage(from: line) ?? "Codex task failed"
+                matchedEvent = eventType ?? "failed"
                 continue
             }
 
             if isReview(normalized) {
                 state = maxState(.review, state)
                 summary = extractMessage(from: line) ?? "Review activity detected"
+                matchedEvent = eventType ?? "review"
                 continue
             }
 
@@ -43,16 +50,18 @@ public enum CodexRolloutParser {
             {
                 state = .idle
                 summary = extractMessage(from: line) ?? "Task complete"
+                matchedEvent = eventType ?? "task_complete"
                 continue
             }
 
             if isRunningActivity(normalized) {
                 state = maxState(.running, state)
                 summary = extractMessage(from: line) ?? "Codex activity detected"
+                matchedEvent = eventType ?? "running"
             }
         }
 
-        return CodexRolloutStatus(state: state, summary: summary)
+        return CodexRolloutStatus(state: state, summary: summary, matchedEvent: matchedEvent)
     }
 
     public static func parse(fileURL: URL, maxBytes: Int = 256_000) throws -> CodexRolloutStatus {
@@ -101,6 +110,30 @@ public enum CodexRolloutParser {
             || line.contains("pull request")
             || line.contains("diff")
             || line.contains("plan")
+    }
+
+    private static func extractEventType(from line: String) -> String? {
+        guard let data = line.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
+            return nil
+        }
+
+        if let payload = object["payload"] as? [String: Any],
+           let type = payload["type"] as? String,
+           !type.isEmpty {
+            return type
+        }
+
+        if let type = object["type"] as? String, !type.isEmpty {
+            return type
+        }
+
+        if let event = object["event"] as? String, !event.isEmpty {
+            return event
+        }
+
+        return nil
     }
 
     private static func extractMessage(from line: String) -> String? {

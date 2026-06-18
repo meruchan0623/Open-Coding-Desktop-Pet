@@ -21,13 +21,26 @@ public final class CodexStatusAdapter: SessionStateAdapter {
 
     public func start() async throws {
         guard task == nil else { return }
-        let database = CodexPaths.firstExistingStateDatabase(codexHome: codexHome)
-        let reader = CodexSQLiteReader(databaseURL: database)
-
         let streamContinuation = continuation
         let interval = pollInterval
         task = Task {
             while !Task.isCancelled {
+                guard let database = CodexPaths.firstExistingStateDatabase(codexHome: self.codexHome) else {
+                    streamContinuation.yield(
+                        NormalizedSessionSnapshot(
+                            id: "codex-unavailable",
+                            title: "Codex unavailable",
+                            state: .idle,
+                            updatedAt: Date(),
+                            summary: "Codex state database not found"
+                        )
+                    )
+                    try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                    continue
+                }
+
+                let reader = CodexSQLiteReader(databaseURL: database)
+
                 do {
                     let records = try reader.readRecentThreads(limit: 20)
                     if let snapshot = Self.bestSnapshot(records: records) {
