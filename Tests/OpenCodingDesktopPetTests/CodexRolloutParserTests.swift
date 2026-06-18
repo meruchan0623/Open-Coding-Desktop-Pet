@@ -74,4 +74,19 @@ struct CodexRolloutParserTests {
         #expect(status.state == .idle)
         #expect(status.matchedEvent == "task_complete")
     }
+
+    @Test("task complete remains idle when later events are appended")
+    func taskCompleteRemainsIdleAfterTrailingEvents() {
+        let jsonl = """
+        {"type":"event_msg","payload":{"type":"task_started"}}
+        {"type":"event_msg","payload":{"type":"task_complete","message":"done"}}
+        {"type":"response_item","payload":{"message":"late transcript write"}}
+        {"type":"event_msg","payload":{"type":"agent_message","message":"late event"}}
+        """
+
+        let status = CodexRolloutParser.parse(jsonl: jsonl)
+        #expect(status.state == .idle)
+        #expect(status.matchedEvent == "task_complete")
+        #expect(status.summary == "done")
+    }
 }

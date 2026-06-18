@@ -4,8 +4,10 @@ import Foundation
 public final class CodexStatusAdapter: SessionStateAdapter {
     public let id = "codex"
     public let snapshots: AsyncStream<NormalizedSessionSnapshot>
+    public let diagnostics: AsyncStream<CodexStatusDiagnostic>
 
     private let continuation: AsyncStream<NormalizedSessionSnapshot>.Continuation
+    private let diagnosticContinuation: AsyncStream<CodexStatusDiagnostic>.Continuation
     private let codexHome: URL
     private let pollInterval: TimeInterval
     private var task: Task<Void, Never>?
@@ -15,17 +17,24 @@ public final class CodexStatusAdapter: SessionStateAdapter {
         self.pollInterval = pollInterval
 
         let stream = AsyncStream.makeStream(of: NormalizedSessionSnapshot.self)
+        let diagnosticStream = AsyncStream.makeStream(of: CodexStatusDiagnostic.self)
         self.snapshots = stream.stream
         self.continuation = stream.continuation
+        self.diagnostics = diagnosticStream.stream
+        self.diagnosticContinuation = diagnosticStream.continuation
     }
 
     public func start() async throws {
         guard task == nil else { return }
+
         let streamContinuation = continuation
+        let diagnosticContinuation = diagnosticContinuation
         let interval = pollInterval
+        let codexHome = self.codexHome
+
         task = Task {
             while !Task.isCancelled {
-                guard let database = CodexPaths.firstExistingStateDatabase(codexHome: self.codexHome) else {
+                guard let database = CodexPaths.firstExistingStateDatabase(codexHome: codexHome) else {
                     streamContinuation.yield(
                         NormalizedSessionSnapshot(
                             id: "codex-unavailable",
@@ -33,6 +42,19 @@ public final class CodexStatusAdapter: SessionStateAdapter {
                             state: .idle,
                             updatedAt: Date(),
                             summary: "Codex state database not found"
+                        )
+                    )
+                    diagnosticContinuation.yield(
+                        CodexStatusDiagnostic(
+                            codexHome: codexHome,
+                            databasePath: nil,
+                            activeThreadID: nil,
+                            activeThreadTitle: nil,
+                            rolloutPath: nil,
+                            matchedEvent: nil,
+                            state: .idle,
+                            status: .unavailable,
+                            message: "Codex state database not found"
                         )
                     )
                     try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
@@ -43,7 +65,12 @@ public final class CodexStatusAdapter: SessionStateAdapter {
 
                 do {
                     let records = try reader.readRecentThreads(limit: 20)
-                    if let snapshot = Self.bestSnapshot(records: records) {
+                    if let (snapshot, diagnostic) = Self.bestSnapshot(
+                        records: records,
+                        codexHome: codexHome,
+                        databasePath: database.path
+                    ) {
+                        diagnosticContinuation.yield(diagnostic)
                         streamContinuation.yield(snapshot)
                     } else {
                         streamContinuation.yield(
@@ -52,6 +79,19 @@ public final class CodexStatusAdapter: SessionStateAdapter {
                                 title: "Codex",
                                 state: .idle,
                                 updatedAt: Date()
+                            )
+                        )
+                        diagnosticContinuation.yield(
+                            CodexStatusDiagnostic(
+                                codexHome: codexHome,
+                                databasePath: database.path,
+                                activeThreadID: nil,
+                                activeThreadTitle: nil,
+                                rolloutPath: nil,
+                                matchedEvent: nil,
+                                state: .idle,
+                                status: .ok,
+                                message: "No recent Codex threads"
                             )
                         )
                     }
@@ -65,6 +105,19 @@ public final class CodexStatusAdapter: SessionStateAdapter {
                             summary: String(describing: error)
                         )
                     )
+                    diagnosticContinuation.yield(
+                        CodexStatusDiagnostic(
+                            codexHome: codexHome,
+                            databasePath: database.path,
+                            activeThreadID: nil,
+                            activeThreadTitle: nil,
+                            rolloutPath: nil,
+                            matchedEvent: nil,
+                            state: .failed,
+                            status: .error,
+                            message: String(describing: error)
+                        )
+                    )
                 }
 
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
@@ -76,31 +129,67 @@ public final class CodexStatusAdapter: SessionStateAdapter {
         task?.cancel()
         task = nil
         continuation.finish()
+        diagnosticContinuation.finish()
     }
 
-    private static func bestSnapshot(records: [CodexThreadRecord]) -> NormalizedSessionSnapshot? {
-        let snapshots = records.compactMap { record -> NormalizedSessionSnapshot? in
+    private static func bestSnapshot(
+        records: [CodexThreadRecord],
+        codexHome: URL,
+        databasePath: String
+    ) -> (snapshot: NormalizedSessionSnapshot, diagnostic: CodexStatusDiagnostic)? {
+        let entries = records.compactMap { record -> (record: CodexThreadRecord, status: CodexRolloutStatus, parseSuccess: Bool)? in
             let rolloutURL = URL(fileURLWithPath: record.rolloutPath)
-            let status = (try? CodexRolloutParser.parse(fileURL: rolloutURL))
-                ?? CodexRolloutStatus(state: .running, summary: "Recent Codex thread")
-
-            return NormalizedSessionSnapshot(
-                id: record.id,
-                title: record.title,
-                state: status.state,
-                updatedAt: fileModificationDate(rolloutURL) ?? record.updatedAt,
-                sourceApp: "codex",
-                projectPath: record.cwd,
-                summary: status.summary
-            )
-        }
-
-        return snapshots.max { lhs, rhs in
-            if lhs.state.priority != rhs.state.priority {
-                return lhs.state.priority < rhs.state.priority
+            do {
+                let status = try CodexRolloutParser.parse(fileURL: rolloutURL)
+                return (record, status, true)
+            } catch {
+                let status = CodexRolloutStatus(
+                    state: .failed,
+                    summary: error.localizedDescription,
+                    matchedEvent: "parse_error"
+                )
+                return (record, status, false)
             }
-            return lhs.updatedAt < rhs.updatedAt
         }
+
+        guard let best = entries.max(by: { lhs, rhs in
+            let lhsSnapshot = snapshotFromRecord(lhs.record, status: lhs.status)
+            let rhsSnapshot = snapshotFromRecord(rhs.record, status: rhs.status)
+            if lhsSnapshot.state.priority != rhsSnapshot.state.priority {
+                return lhsSnapshot.state.priority < rhsSnapshot.state.priority
+            }
+            return lhsSnapshot.updatedAt < rhsSnapshot.updatedAt
+        }) else {
+            return nil
+        }
+
+        let snapshot = snapshotFromRecord(best.record, status: best.status)
+        let diagnostic = CodexStatusDiagnostic(
+            codexHome: codexHome,
+            databasePath: databasePath,
+            activeThreadID: snapshot.id,
+            activeThreadTitle: snapshot.title,
+            rolloutPath: best.record.rolloutPath,
+            matchedEvent: best.status.matchedEvent,
+            state: snapshot.state,
+            status: best.parseSuccess ? .ok : .error,
+            message: snapshot.summary
+        )
+
+        return (snapshot: snapshot, diagnostic: diagnostic)
+    }
+
+    private static func snapshotFromRecord(_ record: CodexThreadRecord, status: CodexRolloutStatus) -> NormalizedSessionSnapshot {
+        let rolloutURL = URL(fileURLWithPath: record.rolloutPath)
+        return NormalizedSessionSnapshot(
+            id: record.id,
+            title: record.title,
+            state: status.state,
+            updatedAt: fileModificationDate(rolloutURL) ?? record.updatedAt,
+            sourceApp: "codex",
+            projectPath: record.cwd,
+            summary: status.summary
+        )
     }
 
     private static func fileModificationDate(_ url: URL) -> Date? {

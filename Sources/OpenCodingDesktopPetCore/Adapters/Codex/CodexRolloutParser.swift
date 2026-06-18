@@ -17,11 +17,24 @@ public enum CodexRolloutParser {
         var state: NormalizedPetState = .idle
         var summary: String?
         var matchedEvent: String?
+        var didReachTaskComplete = false
 
         for rawLine in jsonl.split(separator: "\n", omittingEmptySubsequences: true) {
+            if didReachTaskComplete {
+                continue
+            }
+
             let line = String(rawLine)
             let normalized = line.lowercased()
             let eventType = extractEventType(from: line)
+
+            if isTaskComplete(normalized, eventType: eventType) {
+                state = .idle
+                summary = extractMessage(from: line) ?? "Task complete"
+                matchedEvent = eventType ?? "task_complete"
+                didReachTaskComplete = true
+                continue
+            }
 
             if isWaiting(normalized) {
                 state = .waiting
@@ -41,16 +54,6 @@ public enum CodexRolloutParser {
                 state = maxState(.review, state)
                 summary = extractMessage(from: line) ?? "Review activity detected"
                 matchedEvent = eventType ?? "review"
-                continue
-            }
-
-            if normalized.contains("\"type\":\"task_complete\"")
-                || normalized.contains("\"event\":\"task_complete\"")
-                || normalized.contains("task_complete")
-            {
-                state = .idle
-                summary = extractMessage(from: line) ?? "Task complete"
-                matchedEvent = eventType ?? "task_complete"
                 continue
             }
 
@@ -110,6 +113,20 @@ public enum CodexRolloutParser {
             || line.contains("pull request")
             || line.contains("diff")
             || line.contains("plan")
+    }
+
+    private static func isTaskComplete(_ line: String, eventType: String?) -> Bool {
+        if line.contains("\"type\":\"task_complete\"")
+            || line.contains("\"event\":\"task_complete\"")
+            || line.contains("task_complete") {
+            return true
+        }
+
+        if let eventType, eventType == "task_complete" {
+            return true
+        }
+
+        return false
     }
 
     private static func extractEventType(from line: String) -> String? {
