@@ -132,7 +132,7 @@ public final class CodexStatusAdapter: SessionStateAdapter {
         diagnosticContinuation.finish()
     }
 
-    private static func bestSnapshot(
+    static func bestSnapshot(
         records: [CodexThreadRecord],
         codexHome: URL,
         databasePath: String
@@ -152,14 +152,11 @@ public final class CodexStatusAdapter: SessionStateAdapter {
             }
         }
 
-        guard let best = entries.max(by: { lhs, rhs in
-            let lhsSnapshot = snapshotFromRecord(lhs.record, status: lhs.status)
-            let rhsSnapshot = snapshotFromRecord(rhs.record, status: rhs.status)
-            if lhsSnapshot.state.priority != rhsSnapshot.state.priority {
-                return lhsSnapshot.state.priority < rhsSnapshot.state.priority
-            }
-            return lhsSnapshot.updatedAt < rhsSnapshot.updatedAt
-        }) else {
+        let comparableEntries = entries.contains { $0.parseSuccess }
+            ? entries.filter(\.parseSuccess)
+            : entries
+
+        guard let best = comparableEntries.max(by: isLowerPriorityEntry) else {
             return nil
         }
 
@@ -177,6 +174,18 @@ public final class CodexStatusAdapter: SessionStateAdapter {
         )
 
         return (snapshot: snapshot, diagnostic: diagnostic)
+    }
+
+    private static func isLowerPriorityEntry(
+        lhs: (record: CodexThreadRecord, status: CodexRolloutStatus, parseSuccess: Bool),
+        rhs: (record: CodexThreadRecord, status: CodexRolloutStatus, parseSuccess: Bool)
+    ) -> Bool {
+        let lhsSnapshot = snapshotFromRecord(lhs.record, status: lhs.status)
+        let rhsSnapshot = snapshotFromRecord(rhs.record, status: rhs.status)
+        if lhsSnapshot.state.priority != rhsSnapshot.state.priority {
+            return lhsSnapshot.state.priority < rhsSnapshot.state.priority
+        }
+        return lhsSnapshot.updatedAt < rhsSnapshot.updatedAt
     }
 
     private static func snapshotFromRecord(_ record: CodexThreadRecord, status: CodexRolloutStatus) -> NormalizedSessionSnapshot {

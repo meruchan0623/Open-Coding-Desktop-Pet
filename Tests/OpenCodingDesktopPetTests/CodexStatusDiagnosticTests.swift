@@ -47,6 +47,47 @@ struct CodexStatusDiagnosticTests {
         #expect(diagnostic.message == "Codex state database not found")
     }
 
+    @MainActor
+    @Test("parse errors do not outrank successful rollout statuses")
+    func parseErrorDoesNotOutrankSuccessfulRolloutStatus() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let runningRollout = root.appendingPathComponent("running.jsonl")
+        try """
+        {"type":"event_msg","payload":{"type":"task_started","message":"started"}}
+        """.write(to: runningRollout, atomically: true, encoding: .utf8)
+
+        let missingRollout = root.appendingPathComponent("missing.jsonl")
+        let records = [
+            CodexThreadRecord(
+                id: "broken",
+                rolloutPath: missingRollout.path,
+                title: "Broken",
+                cwd: root.path,
+                updatedAt: Date(timeIntervalSince1970: 2)
+            ),
+            CodexThreadRecord(
+                id: "running",
+                rolloutPath: runningRollout.path,
+                title: "Running",
+                cwd: root.path,
+                updatedAt: Date(timeIntervalSince1970: 1)
+            )
+        ]
+
+        let result = try #require(CodexStatusAdapter.bestSnapshot(
+            records: records,
+            codexHome: root,
+            databasePath: root.appendingPathComponent("state_5.sqlite").path
+        ))
+
+        #expect(result.snapshot.id == "running")
+        #expect(result.snapshot.state == .running)
+        #expect(result.diagnostic.status == .ok)
+        #expect(result.diagnostic.matchedEvent == "task_started")
+    }
+
     private func temporaryDirectory() throws -> URL {
         let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
