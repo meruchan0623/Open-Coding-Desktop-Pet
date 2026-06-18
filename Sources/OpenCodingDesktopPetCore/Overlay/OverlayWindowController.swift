@@ -3,16 +3,23 @@ import AppKit
 @MainActor
 public final class OverlayWindowController: NSObject {
     private let window: NSPanel
+    private let onPreferencesChanged: (OverlayPreferences) -> Void
+    private var currentPreferences: OverlayPreferences
     private var initialMouseLocation: NSPoint?
     private var initialWindowFrame: NSRect?
 
-    public override init() {
+    public init(
+        preferences: OverlayPreferences,
+        onPreferencesChanged: @escaping (OverlayPreferences) -> Void = { _ in }
+    ) {
+        self.currentPreferences = preferences
         self.window = NSPanel(
-            contentRect: NSRect(x: 240, y: 240, width: 128, height: 139),
+            contentRect: preferences.frame.nsRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        self.onPreferencesChanged = onPreferencesChanged
         super.init()
         configureWindow()
     }
@@ -30,10 +37,10 @@ public final class OverlayWindowController: NSObject {
     private func configureWindow() {
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.level = .floating
+        window.level = currentPreferences.alwaysOnTop ? .floating : .normal
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         window.hasShadow = false
-        window.ignoresMouseEvents = false
+        window.ignoresMouseEvents = currentPreferences.isClickThrough
     }
 
     private func beginInteraction(_ event: NSEvent) {
@@ -54,6 +61,7 @@ public final class OverlayWindowController: NSObject {
                 y: initialWindowFrame.origin.y + delta.y
             )
         )
+        persistCurrentWindowFrame()
     }
 
     private func continueResize(_ event: NSEvent) {
@@ -64,8 +72,17 @@ public final class OverlayWindowController: NSObject {
             y: current.y - initialMouseLocation.y
         )
         let minimumSize = NSSize(width: 72, height: 78)
-        let width = max(minimumSize.width, initialWindowFrame.width + delta.x)
-        let height = max(minimumSize.height, initialWindowFrame.height - delta.y)
+        var width = max(minimumSize.width, initialWindowFrame.width + delta.x)
+        var height = max(minimumSize.height, initialWindowFrame.height - delta.y)
+
+        if currentPreferences.lockAspectRatio {
+            (width, height) = constrainWindowSize(
+                width: width,
+                height: height,
+                minimumSize: minimumSize
+            )
+        }
+
         let consumedYDelta = initialWindowFrame.height - height
         let frame = NSRect(
             x: initialWindowFrame.minX,
@@ -74,6 +91,31 @@ public final class OverlayWindowController: NSObject {
             height: height
         )
         window.setFrame(frame, display: true)
+        persistCurrentWindowFrame()
+    }
+
+    private func constrainWindowSize(width: CGFloat, height: CGFloat, minimumSize: NSSize) -> (CGFloat, CGFloat) {
+        let widthChange = width - (initialWindowFrame?.width ?? width)
+        let heightChange = height - (initialWindowFrame?.height ?? height)
+
+        if abs(widthChange) >= abs(heightChange) {
+            let constrainedHeight = width / OverlayPreferences.codexWindowAspectRatio
+            if constrainedHeight >= minimumSize.height {
+                return (width, constrainedHeight)
+            }
+            return (minimumSize.width, minimumSize.height)
+        }
+
+        let constrainedWidth = height * OverlayPreferences.codexWindowAspectRatio
+        if constrainedWidth >= minimumSize.width {
+            return (constrainedWidth, height)
+        }
+        return (minimumSize.width, minimumSize.height)
+    }
+
+    private func persistCurrentWindowFrame() {
+        currentPreferences.frame = CodableRect(window.frame)
+        onPreferencesChanged(currentPreferences)
     }
 }
 

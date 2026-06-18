@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 public final class AppController {
     private let overlayController: OverlayWindowController
+    private let preferencesStore: PreferencesStore
     private let stateEngine: StateEngine
     private let adapter: CodexStatusAdapter
     private var animationEngine: AnimationEngine?
@@ -14,7 +15,14 @@ public final class AppController {
         codexHome: URL = CodexPaths.defaultCodexHome(),
         pollInterval: TimeInterval = 1.0
     ) {
-        self.overlayController = OverlayWindowController()
+        let preferencesStore = PreferencesStore()
+        let loadedPreferences = (try? preferencesStore.load()) ?? .default
+        self.overlayController = OverlayWindowController(
+            preferences: loadedPreferences
+        ) { preferences in
+            preferencesStore.save(preferences)
+        }
+        self.preferencesStore = preferencesStore
         self.stateEngine = StateEngine()
         self.adapter = CodexStatusAdapter(
             codexHome: codexHome,
