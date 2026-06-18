@@ -158,6 +158,8 @@ public final class AnimationEngine {
             return .systemRed
         case .review:
             return .systemPurple
+        case .waving, .jumping:
+            return .systemPink
         case .draggingLeft, .draggingRight:
             return .systemOrange
         }

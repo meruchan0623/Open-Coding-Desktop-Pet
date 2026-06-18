@@ -39,7 +39,7 @@ struct SpritesheetAnimatorTests {
         let rect = SpritesheetAnimator.contentsRect(frame: frame)
 
         #expect(abs(rect.origin.x - 0.25) < 0.0001)
-        #expect(abs(rect.origin.y - (4.0 / 9.0)) < 0.0001)
+        #expect(abs(rect.origin.y - (9.0 - 4.0 - 1.0) / 9.0) < 0.0001)
         #expect(abs(rect.width - 0.125) < 0.0001)
         #expect(abs(rect.height - (1.0 / 9.0)) < 0.0001)
     }

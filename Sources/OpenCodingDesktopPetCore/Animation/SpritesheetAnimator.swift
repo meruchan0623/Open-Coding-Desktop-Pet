@@ -4,6 +4,11 @@ import QuartzCore
 public enum SpritesheetAnimator {
     public static let codexGeometry = SpritesheetGeometry()
 
+    public enum SpritesheetOrigin: Sendable {
+        case topLeft
+        case bottomLeft
+    }
+
     public static func codexFrames(for state: NormalizedPetState) -> [SpritesheetFrame] {
         switch state {
         case .idle:
@@ -23,6 +28,10 @@ public enum SpritesheetAnimator {
             return rowFrames(row: 5, count: 8, duration: 0.140, finalDuration: 0.240)
         case .review:
             return rowFrames(row: 8, count: 6, duration: 0.150, finalDuration: 0.280)
+        case .waving:
+            return rowFrames(row: 3, count: 4, duration: 0.140, finalDuration: 0.240)
+        case .jumping:
+            return rowFrames(row: 4, count: 5, duration: 0.120, finalDuration: 0.220)
         case .draggingLeft:
             return rowFrames(row: 2, count: 8, duration: 0.120, finalDuration: 0.220)
         case .draggingRight:
@@ -32,11 +41,19 @@ public enum SpritesheetAnimator {
 
     public static func contentsRect(
         frame: SpritesheetFrame,
-        geometry: SpritesheetGeometry = codexGeometry
+        geometry: SpritesheetGeometry = codexGeometry,
+        origin: SpritesheetOrigin = .topLeft
     ) -> CGRect {
-        CGRect(
+        let y: CGFloat
+        switch origin {
+        case .topLeft:
+            y = CGFloat(geometry.rows - frame.row - 1) / CGFloat(geometry.rows)
+        case .bottomLeft:
+            y = CGFloat(frame.row) / CGFloat(geometry.rows)
+        }
+        return CGRect(
             x: CGFloat(frame.column) / CGFloat(geometry.columns),
-            y: CGFloat(frame.row) / CGFloat(geometry.rows),
+            y: y,
             width: 1 / CGFloat(geometry.columns),
             height: 1 / CGFloat(geometry.rows)
         )

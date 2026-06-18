@@ -54,6 +54,8 @@ public final class StateEngine {
             return age <= holdPolicy.reviewHoldDuration
         case .running:
             return age <= holdPolicy.runningActivityWindow
+        case .waving, .jumping:
+            return false
         case .idle:
             return false
         }

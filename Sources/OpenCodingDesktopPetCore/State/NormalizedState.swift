@@ -6,6 +6,8 @@ public enum NormalizedPetState: String, Codable, CaseIterable, Sendable {
     case waiting
     case failed
     case review
+    case waving
+    case jumping
     case draggingLeft
     case draggingRight
 
@@ -19,6 +21,8 @@ public enum NormalizedPetState: String, Codable, CaseIterable, Sendable {
             return 40
         case .review:
             return 30
+        case .waving, .jumping:
+            return 25
         case .running:
             return 20
         case .idle:
