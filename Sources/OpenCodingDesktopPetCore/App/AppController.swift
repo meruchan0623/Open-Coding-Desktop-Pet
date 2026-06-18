@@ -4,6 +4,10 @@ import Foundation
 @MainActor
 public final class AppController {
     private let overlayController: OverlayWindowController
+    private var statusMenuController: StatusMenuController!
+    private let settingsWindowController: SettingsWindowController
+    private let codexHome: URL
+    private let petPackage: PetPackage
     private let preferencesStore: PreferencesStore
     private let stateEngine: StateEngine
     private let adapter: CodexStatusAdapter
@@ -15,6 +19,7 @@ public final class AppController {
         codexHome: URL = CodexPaths.defaultCodexHome(),
         pollInterval: TimeInterval = 1.0
     ) {
+        self.codexHome = codexHome
         let preferencesStore = PreferencesStore()
         let loadedPreferences: OverlayPreferences
         do {
@@ -42,6 +47,8 @@ public final class AppController {
             codexHome: codexHome,
             pollInterval: pollInterval
         )
+        self.petPackage = PetPackageLoader().loadBestAvailablePackage()
+        self.settingsWindowController = SettingsWindowController()
     }
 
     private static func logError(_ message: String) {
@@ -51,10 +58,16 @@ public final class AppController {
 
     public func start() {
         installMenu()
-        let package = PetPackageLoader().loadBestAvailablePackage()
-        let animationEngine = AnimationEngine(package: package)
+        statusMenuController = StatusMenuController(
+            overlayWindowController: overlayController,
+            onOpenSettings: { [weak self] in self?.openSettingsWindow() },
+            onReloadCodexState: { [weak self] in self?.reloadCodexState() }
+        )
+        statusMenuController.installMenu()
+        let animationEngine = AnimationEngine(package: petPackage)
         self.animationEngine = animationEngine
         overlayController.show(animationView: animationEngine.view)
+        statusMenuController.refreshVisibilityMenuTitle()
         animationEngine.apply(state: .idle)
 
         adapterTask = Task { @MainActor [weak self] in
@@ -73,6 +86,8 @@ public final class AppController {
                 animationEngine.apply(state: .failed)
             }
         }
+
+        settingsWindowController.update(text: currentDiagnosticText())
     }
 
     public func stop() {
@@ -99,5 +114,54 @@ public final class AppController {
         )
         appMenuItem.submenu = appMenu
         NSApplication.shared.mainMenu = mainMenu
+    }
+
+    private func openSettingsWindow() {
+        settingsWindowController.update(text: currentDiagnosticText())
+        settingsWindowController.show()
+    }
+
+    private func reloadCodexState() {
+        let state = stateEngine.resolve(
+            snapshots: Array(snapshotsByID.values),
+            now: Date()
+        )
+        animationEngine?.apply(state: state)
+        settingsWindowController.update(text: currentDiagnosticText())
+    }
+
+    private func currentDiagnosticText() -> String {
+        let currentState = stateEngine.resolve(
+            snapshots: Array(snapshotsByID.values),
+            now: Date()
+        )
+        let frame = overlayController.currentFrame
+        let latestSnapshot = snapshotsByID.values.max { lhs, rhs in
+            lhs.updatedAt < rhs.updatedAt
+        }
+
+        let snapshotSummary: String
+        if let latestSnapshot {
+            snapshotSummary = """
+\(latestSnapshot.id) / \(latestSnapshot.title)
+state: \(latestSnapshot.state.rawValue)
+updated: \(latestSnapshot.updatedAt)
+summary: \(latestSnapshot.summary ?? "n/a")
+"""
+        } else {
+            snapshotSummary = "none"
+        }
+
+        return """
+Open Coding Desktop Pet Diagnostic Snapshot
+-----------------------------------------
+Codex Home: \(codexHome.path)
+Package: \(petPackage.displayName)
+Window Frame: x=\(frame.x) y=\(frame.y) width=\(frame.width) height=\(frame.height)
+Snapshot Count: \(snapshotsByID.count)
+Resolved State: \(currentState.rawValue)
+Latest Snapshot:
+\(snapshotSummary)
+"""
     }
 }

@@ -36,6 +36,22 @@ public final class OverlayWindowController: NSObject {
         window.orderFrontRegardless()
     }
 
+    public func toggleVisibility() {
+        if window.isVisible {
+            window.orderOut(nil)
+        } else {
+            window.orderFrontRegardless()
+        }
+    }
+
+    public var isVisible: Bool {
+        window.isVisible
+    }
+
+    public var currentFrame: CodableRect {
+        currentPreferences.frame
+    }
+
     private func configureWindow() {
         window.isOpaque = false
         window.backgroundColor = .clear
