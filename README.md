@@ -30,6 +30,15 @@ OPEN_CODING_DESKTOP_PET_PACKAGE=/absolute/path/to/pet swift run OpenCodingDeskto
 swift test
 ```
 
+## App Bundle
+
+```bash
+./scripts/build-app.sh
+open .build/OpenCodingDesktopPet.app
+```
+
+The app runs as an accessory app via `LSUIElement`, so it does not show a Dock icon by default.
+
 ## Pet Package
 
 Codex 兼容包：
