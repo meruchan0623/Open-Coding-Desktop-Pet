@@ -1,0 +1,76 @@
+import AppKit
+import Foundation
+
+@MainActor
+public final class AppController {
+    private let overlayController: OverlayWindowController
+    private let stateEngine: StateEngine
+    private let adapter: CodexStatusAdapter
+    private var animationEngine: AnimationEngine?
+    private var adapterTask: Task<Void, Never>?
+    private var snapshotsByID: [String: NormalizedSessionSnapshot] = [:]
+
+    public init(
+        codexHome: URL = CodexPaths.defaultCodexHome(),
+        pollInterval: TimeInterval = 1.0
+    ) {
+        self.overlayController = OverlayWindowController()
+        self.stateEngine = StateEngine()
+        self.adapter = CodexStatusAdapter(
+            codexHome: codexHome,
+            pollInterval: pollInterval
+        )
+    }
+
+    public func start() {
+        installMenu()
+        let package = PetPackageLoader().loadBestAvailablePackage()
+        let animationEngine = AnimationEngine(package: package)
+        self.animationEngine = animationEngine
+        overlayController.show(animationView: animationEngine.view)
+        animationEngine.apply(state: .idle)
+
+        adapterTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.adapter.start()
+                for await snapshot in self.adapter.snapshots {
+                    self.snapshotsByID[snapshot.id] = snapshot
+                    let state = self.stateEngine.resolve(
+                        snapshots: Array(self.snapshotsByID.values),
+                        now: Date()
+                    )
+                    animationEngine.apply(state: state)
+                }
+            } catch {
+                animationEngine.apply(state: .failed)
+            }
+        }
+    }
+
+    public func stop() {
+        adapterTask?.cancel()
+        adapterTask = nil
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.adapter.stop()
+        }
+    }
+
+    private func installMenu() {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+
+        let appMenu = NSMenu()
+        appMenu.addItem(
+            NSMenuItem(
+                title: "Quit Open Coding Desktop Pet",
+                action: #selector(NSApplication.terminate(_:)),
+                keyEquivalent: "q"
+            )
+        )
+        appMenuItem.submenu = appMenu
+        NSApplication.shared.mainMenu = mainMenu
+    }
+}

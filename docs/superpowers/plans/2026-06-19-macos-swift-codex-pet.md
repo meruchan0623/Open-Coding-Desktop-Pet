@@ -47,9 +47,9 @@
 - Create: `Sources/OpenCodingDesktopPet/App/AppDelegate.swift`
 - Create: `Sources/OpenCodingDesktopPet/App/AppController.swift`
 
-- [ ] Create SwiftPM executable package files.
-- [ ] Build with `swift build`.
-- [ ] Commit: `chore: scaffold swift app`.
+- [x] Create SwiftPM executable package files.
+- [x] Build with `swift build`.
+- [x] Commit included in the current `feat: build native codex desktop pet` implementation commit.
 
 ### Task 2: Normalized State Core
 
@@ -58,11 +58,11 @@
 - Create: `Sources/OpenCodingDesktopPet/State/StateEngine.swift`
 - Create: `Tests/OpenCodingDesktopPetTests/StateEngineTests.swift`
 
-- [ ] Add tests for priority: dragging > waiting > failed > review > running > idle.
-- [ ] Add tests for `failed` hold and continuous `running`.
-- [ ] Implement `NormalizedPetState`, `NormalizedSessionSnapshot`, and `StateEngine`.
-- [ ] Run `swift test --filter StateEngineTests`.
-- [ ] Commit: `feat: add normalized state engine`.
+- [x] Add tests for priority: dragging > waiting > failed > review > running > idle.
+- [x] Add tests for `failed` hold and continuous `running`.
+- [x] Implement `NormalizedPetState`, `NormalizedSessionSnapshot`, and `StateEngine`.
+- [x] Run `swift test` full suite, covering `StateEngineTests`.
+- [x] Commit included in the current `feat: build native codex desktop pet` implementation commit.
 
 ### Task 3: Codex Rollout Parser
 
@@ -72,10 +72,10 @@
 - Create: `Tests/OpenCodingDesktopPetTests/CodexRolloutParserTests.swift`
 - Create fixtures under `Tests/OpenCodingDesktopPetTests/Fixtures/rollouts/`.
 
-- [ ] Add tests for running, waiting, failed, review, and idle JSONL inputs.
-- [ ] Implement line-by-line JSON parsing.
-- [ ] Run `swift test --filter CodexRolloutParserTests`.
-- [ ] Commit: `feat: parse codex rollout state`.
+- [x] Add tests for running, waiting, failed, review, and idle JSONL inputs.
+- [x] Implement line-by-line JSON parsing.
+- [x] Run `swift test` full suite, covering `CodexRolloutParserTests`.
+- [x] Commit included in the current `feat: build native codex desktop pet` implementation commit.
 
 ### Task 4: Codex SQLite Reader and Polling Adapter
 
@@ -84,11 +84,11 @@
 - Create: `Sources/OpenCodingDesktopPet/Adapters/Codex/CodexSQLiteReader.swift`
 - Create: `Sources/OpenCodingDesktopPet/Adapters/Codex/CodexStatusAdapter.swift`
 
-- [ ] Implement Codex home lookup.
-- [ ] Implement `sqlite3` process call to read recent threads as JSON lines.
-- [ ] Implement 1-second polling adapter with `AsyncStream`.
-- [ ] Run `swift build`.
-- [ ] Commit: `feat: add codex status adapter`.
+- [x] Implement Codex home lookup.
+- [x] Implement `sqlite3` process call to read recent threads as JSON lines.
+- [x] Implement 1-second polling adapter with `AsyncStream`.
+- [x] Run `swift build`.
+- [x] Commit included in the current `feat: build native codex desktop pet` implementation commit.
 
 ### Task 5: Pet Package Loader
 
@@ -98,11 +98,11 @@
 - Create: `Tests/OpenCodingDesktopPetTests/PetPackageLoaderTests.swift`
 - Create fixtures under `Tests/OpenCodingDesktopPetTests/Fixtures/pets/`.
 
-- [ ] Add tests for Codex `pet.json + spritesheet`.
-- [ ] Add tests for new `animations/<state>/animation.json`.
-- [ ] Implement loader and fallback rules.
-- [ ] Run `swift test --filter PetPackageLoaderTests`.
-- [ ] Commit: `feat: load pet packages`.
+- [x] Add tests for Codex `pet.json + spritesheet`.
+- [x] Add tests for new `animations/<state>/animation.json`.
+- [x] Implement loader and fallback rules.
+- [x] Run `swift test` full suite, covering `PetPackageLoaderTests`.
+- [x] Commit included in the current `feat: build native codex desktop pet` implementation commit.
 
 ### Task 6: Animation Engine
 
@@ -113,12 +113,13 @@
 - Create: `Sources/OpenCodingDesktopPet/Animation/AnimationEngine.swift`
 - Create: `Tests/OpenCodingDesktopPetTests/SpritesheetAnimatorTests.swift`
 
-- [ ] Add tests for Codex row/column frame positions.
-- [ ] Implement spritesheet frame schedule.
-- [ ] Implement video loop layer scaffold with configurable fade duration.
-- [ ] Implement engine state switching.
-- [ ] Run `swift test --filter SpritesheetAnimatorTests`.
-- [ ] Commit: `feat: add animation engine`.
+- [x] Add tests for Codex row/column frame positions.
+- [x] Implement spritesheet frame schedule.
+- [x] Implement frame sequence playback.
+- [x] Implement video loop layer with configurable loop crossfade.
+- [x] Implement engine state switching.
+- [x] Run `swift test` full suite, covering `SpritesheetAnimatorTests`.
+- [x] Commit included in the current `feat: build native codex desktop pet` implementation commit.
 
 ### Task 7: Overlay Window
 
@@ -127,11 +128,12 @@
 - Create: `Sources/OpenCodingDesktopPet/Overlay/PetOverlayView.swift`
 - Modify: `Sources/OpenCodingDesktopPet/App/AppController.swift`
 
-- [ ] Implement transparent floating window.
-- [ ] Add dragging and resize support.
-- [ ] Wire animation engine into overlay.
-- [ ] Run `swift build`.
-- [ ] Commit: `feat: show native pet overlay`.
+- [x] Implement transparent floating window.
+- [x] Add dragging support.
+- [x] Add resize support.
+- [x] Wire animation engine into overlay.
+- [x] Run `swift build`.
+- [x] Commit included in the current `feat: build native codex desktop pet` implementation commit.
 
 ### Task 8: App Wiring and Verification
 
@@ -140,12 +142,12 @@
 - Modify: `Sources/OpenCodingDesktopPet/App/AppDelegate.swift`
 - Create: `README.md`
 
-- [ ] Load Codex-compatible pet from `~/.codex/pets` when available.
-- [ ] Fallback to generated simple runtime sprite placeholder if no package exists.
-- [ ] Start `CodexStatusAdapter`.
-- [ ] Feed snapshots into `StateEngine`.
-- [ ] Feed state changes into `AnimationEngine`.
-- [ ] Document run instructions.
-- [ ] Run `swift test`.
-- [ ] Run `swift build`.
-- [ ] Commit: `feat: wire codex pet app`.
+- [x] Load Codex-compatible pet from `~/.codex/pets` when available.
+- [x] Fallback to generated simple runtime sprite placeholder if no package exists.
+- [x] Start `CodexStatusAdapter`.
+- [x] Feed snapshots into `StateEngine`.
+- [x] Feed state changes into `AnimationEngine`.
+- [x] Document run instructions.
+- [x] Run `swift test`.
+- [x] Run `swift build`.
+- [x] Commit included in the current `feat: build native codex desktop pet` implementation commit.

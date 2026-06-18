@@ -1,0 +1,66 @@
+import Foundation
+import Testing
+@testable import OpenCodingDesktopPetCore
+
+@Suite("PetPackageLoader")
+struct PetPackageLoaderTests {
+    @Test("loads Codex-compatible pet package")
+    func loadCodexPackage() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        {
+          "displayName": "Meru",
+          "description": "Test pet",
+          "spritesheetPath": "spritesheet.png"
+        }
+        """.write(to: root.appendingPathComponent("pet.json"), atomically: true, encoding: .utf8)
+        FileManager.default.createFile(atPath: root.appendingPathComponent("spritesheet.png").path, contents: Data())
+
+        let package = try PetPackageLoader().loadPackage(at: root)
+
+        #expect(package.id == root.lastPathComponent)
+        #expect(package.displayName == "Meru")
+        #expect(package.codexSpritesheetURL?.lastPathComponent == "spritesheet.png")
+        #expect(package.animations[.running]?.type == .spritesheet)
+    }
+
+    @Test("loads new animation manifest package")
+    func loadManifestPackage() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        {
+          "id": "video-pet",
+          "displayName": "Video Pet",
+          "description": "Test pet"
+        }
+        """.write(to: root.appendingPathComponent("pet.json"), atomically: true, encoding: .utf8)
+
+        let idle = root.appendingPathComponent("animations/idle", isDirectory: true)
+        try FileManager.default.createDirectory(at: idle, withIntermediateDirectories: true)
+        try """
+        {
+          "type": "video-loop",
+          "file": "loop.mov",
+          "fps": 30,
+          "loopMode": "crossfade",
+          "crossfadeDurationMs": 240,
+          "scaleMode": "fit"
+        }
+        """.write(to: idle.appendingPathComponent("animation.json"), atomically: true, encoding: .utf8)
+
+        let package = try PetPackageLoader().loadPackage(at: root)
+
+        #expect(package.id == "video-pet")
+        #expect(package.animations[.idle]?.type == .videoLoop)
+        #expect(package.animations[.idle]?.crossfadeDurationMs == 240)
+    }
+
+    private func temporaryDirectory() throws -> URL {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+}

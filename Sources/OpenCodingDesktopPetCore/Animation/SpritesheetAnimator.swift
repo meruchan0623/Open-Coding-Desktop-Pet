@@ -1,0 +1,111 @@
+import AppKit
+import QuartzCore
+
+public enum SpritesheetAnimator {
+    public static let codexGeometry = SpritesheetGeometry()
+
+    public static func codexFrames(for state: NormalizedPetState) -> [SpritesheetFrame] {
+        switch state {
+        case .idle:
+            return [
+                .init(row: 0, column: 0, duration: 0.280),
+                .init(row: 0, column: 1, duration: 0.110),
+                .init(row: 0, column: 2, duration: 0.110),
+                .init(row: 0, column: 3, duration: 0.140),
+                .init(row: 0, column: 4, duration: 0.140),
+                .init(row: 0, column: 5, duration: 0.320)
+            ]
+        case .running:
+            return rowFrames(row: 7, count: 6, duration: 0.120, finalDuration: 0.220)
+        case .waiting:
+            return rowFrames(row: 6, count: 6, duration: 0.150, finalDuration: 0.260)
+        case .failed:
+            return rowFrames(row: 5, count: 8, duration: 0.140, finalDuration: 0.240)
+        case .review:
+            return rowFrames(row: 8, count: 6, duration: 0.150, finalDuration: 0.280)
+        case .draggingLeft:
+            return rowFrames(row: 2, count: 8, duration: 0.120, finalDuration: 0.220)
+        case .draggingRight:
+            return rowFrames(row: 1, count: 8, duration: 0.120, finalDuration: 0.220)
+        }
+    }
+
+    public static func contentsRect(
+        frame: SpritesheetFrame,
+        geometry: SpritesheetGeometry = codexGeometry
+    ) -> CGRect {
+        CGRect(
+            x: CGFloat(frame.column) / CGFloat(geometry.columns),
+            y: CGFloat(frame.row) / CGFloat(geometry.rows),
+            width: 1 / CGFloat(geometry.columns),
+            height: 1 / CGFloat(geometry.rows)
+        )
+    }
+
+    private static func rowFrames(
+        row: Int,
+        count: Int,
+        duration: TimeInterval,
+        finalDuration: TimeInterval
+    ) -> [SpritesheetFrame] {
+        (0..<count).map { column in
+            SpritesheetFrame(
+                row: row,
+                column: column,
+                duration: column == count - 1 ? finalDuration : duration
+            )
+        }
+    }
+}
+
+@MainActor
+public final class SpritesheetLayerAnimator {
+    private let layer: CALayer
+    private let geometry: SpritesheetGeometry
+    private var frames: [SpritesheetFrame] = []
+    private var frameIndex = 0
+    private var timer: Timer?
+
+    public init(layer: CALayer, geometry: SpritesheetGeometry = SpritesheetAnimator.codexGeometry) {
+        self.layer = layer
+        self.geometry = geometry
+        self.layer.contentsGravity = .resizeAspect
+        self.layer.magnificationFilter = .nearest
+        self.layer.minificationFilter = .nearest
+    }
+
+    public func setImage(_ image: NSImage?) {
+        layer.contents = image
+    }
+
+    public func play(state: NormalizedPetState) {
+        frames = SpritesheetAnimator.codexFrames(for: state)
+        frameIndex = 0
+        timer?.invalidate()
+        applyCurrentFrame()
+        scheduleNextFrame()
+    }
+
+    public func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func applyCurrentFrame() {
+        guard !frames.isEmpty else { return }
+        layer.contentsRect = SpritesheetAnimator.contentsRect(frame: frames[frameIndex], geometry: geometry)
+    }
+
+    private func scheduleNextFrame() {
+        guard !frames.isEmpty else { return }
+        let duration = frames[frameIndex].duration
+        timer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.frameIndex = (self.frameIndex + 1) % self.frames.count
+                self.applyCurrentFrame()
+                self.scheduleNextFrame()
+            }
+        }
+    }
+}
