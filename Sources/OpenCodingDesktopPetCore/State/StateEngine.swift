@@ -5,17 +5,20 @@ public struct StateHoldPolicy: Equatable, Sendable {
     public var failedHoldDuration: TimeInterval
     public var reviewHoldDuration: TimeInterval
     public var waitingHoldDuration: TimeInterval
+    public var expressiveHoldDuration: TimeInterval
 
     public init(
         runningActivityWindow: TimeInterval = 180,
         failedHoldDuration: TimeInterval = 600,
         reviewHoldDuration: TimeInterval = 7 * 24 * 60 * 60,
-        waitingHoldDuration: TimeInterval = 24 * 60 * 60
+        waitingHoldDuration: TimeInterval = 24 * 60 * 60,
+        expressiveHoldDuration: TimeInterval = 2
     ) {
         self.runningActivityWindow = runningActivityWindow
         self.failedHoldDuration = failedHoldDuration
         self.reviewHoldDuration = reviewHoldDuration
         self.waitingHoldDuration = waitingHoldDuration
+        self.expressiveHoldDuration = expressiveHoldDuration
     }
 }
 
@@ -55,7 +58,7 @@ public final class StateEngine {
         case .running:
             return age <= holdPolicy.runningActivityWindow
         case .waving, .jumping:
-            return false
+            return age <= holdPolicy.expressiveHoldDuration
         case .idle:
             return false
         }

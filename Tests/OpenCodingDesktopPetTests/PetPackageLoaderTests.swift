@@ -57,6 +57,38 @@ struct PetPackageLoaderTests {
         #expect(package.animations[.idle]?.crossfadeDurationMs == 240)
     }
 
+    @Test("fills missing manifest states from spritesheet fallback")
+    func fillsMissingManifestStatesFromSpritesheet() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        {
+          "displayName": "Hybrid Pet",
+          "description": "Test pet",
+          "spritesheetPath": "spritesheet.png"
+        }
+        """.write(to: root.appendingPathComponent("pet.json"), atomically: true, encoding: .utf8)
+        FileManager.default.createFile(atPath: root.appendingPathComponent("spritesheet.png").path, contents: Data())
+
+        let idle = root.appendingPathComponent("animations/idle", isDirectory: true)
+        try FileManager.default.createDirectory(at: idle, withIntermediateDirectories: true)
+        try """
+        {
+          "type": "video-loop",
+          "file": "loop.mov",
+          "fps": 30,
+          "loopMode": "loop",
+          "scaleMode": "fit"
+        }
+        """.write(to: idle.appendingPathComponent("animation.json"), atomically: true, encoding: .utf8)
+
+        let package = try PetPackageLoader().loadPackage(at: root)
+
+        #expect(package.animations[.idle]?.type == .videoLoop)
+        #expect(package.animations[.waving]?.type == .spritesheet)
+        #expect(package.animations[.jumping]?.type == .spritesheet)
+    }
+
     private func temporaryDirectory() throws -> URL {
         let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

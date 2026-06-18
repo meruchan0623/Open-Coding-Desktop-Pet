@@ -81,6 +81,20 @@ public final class PetPackageLoader {
         let animationsRoot = rootURL.appendingPathComponent("animations", isDirectory: true)
         var result: [NormalizedPetState: AnimationManifest] = [:]
 
+        if let fallbackSpritesheetURL {
+            for state in NormalizedPetState.allCases {
+                result[state] = AnimationManifest(
+                    type: .spritesheet,
+                    file: fallbackSpritesheetURL.lastPathComponent,
+                    columns: 8,
+                    rows: 9,
+                    cellWidth: 192,
+                    cellHeight: 208,
+                    state: state
+                )
+            }
+        }
+
         if fileManager.fileExists(atPath: animationsRoot.path) {
             for state in NormalizedPetState.allCases {
                 let stateName = manifestDirectoryName(for: state)
@@ -92,20 +106,6 @@ public final class PetPackageLoader {
                 var manifest = try JSONDecoder().decode(AnimationManifest.self, from: data)
                 manifest.state = state
                 result[state] = manifest
-            }
-        }
-
-        if result.isEmpty, fallbackSpritesheetURL != nil {
-            for state in NormalizedPetState.allCases {
-                result[state] = AnimationManifest(
-                    type: .spritesheet,
-                    file: fallbackSpritesheetURL?.lastPathComponent,
-                    columns: 8,
-                    rows: 9,
-                    cellWidth: 192,
-                    cellHeight: 208,
-                    state: state
-                )
             }
         }
 

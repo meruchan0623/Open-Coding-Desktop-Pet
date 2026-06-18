@@ -43,4 +43,19 @@ struct SpritesheetAnimatorTests {
         #expect(abs(rect.width - 0.125) < 0.0001)
         #expect(abs(rect.height - (1.0 / 9.0)) < 0.0001)
     }
+
+    @Test("contents rect supports top-left and bottom-left origins")
+    func contentsRectOrigins() {
+        let geometry = SpritesheetGeometry(columns: 8, rows: 9, cellWidth: 192, cellHeight: 208)
+        let firstRow = SpritesheetFrame(row: 0, column: 0, duration: 0.1)
+        let lastRow = SpritesheetFrame(row: 8, column: 0, duration: 0.1)
+
+        let topFirst = SpritesheetAnimator.contentsRect(frame: firstRow, geometry: geometry, origin: .topLeft)
+        let bottomFirst = SpritesheetAnimator.contentsRect(frame: firstRow, geometry: geometry, origin: .bottomLeft)
+        let topLast = SpritesheetAnimator.contentsRect(frame: lastRow, geometry: geometry, origin: .topLeft)
+
+        #expect(abs(topFirst.origin.y - (8.0 / 9.0)) < 0.0001)
+        #expect(abs(bottomFirst.origin.y) < 0.0001)
+        #expect(abs(topLast.origin.y) < 0.0001)
+    }
 }

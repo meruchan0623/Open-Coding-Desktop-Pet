@@ -53,6 +53,25 @@ struct StateEngineTests {
         )
     }
 
+    @Test("expressive states remain active briefly")
+    func expressiveHold() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let engine = StateEngine(holdPolicy: StateHoldPolicy(expressiveHoldDuration: 2))
+
+        #expect(
+            engine.resolve(
+                snapshots: [snapshot("waving", .waving, now.addingTimeInterval(-1))],
+                now: now
+            ) == .waving
+        )
+        #expect(
+            engine.resolve(
+                snapshots: [snapshot("jumping", .jumping, now.addingTimeInterval(-3))],
+                now: now
+            ) == .idle
+        )
+    }
+
     private func snapshot(_ id: String, _ state: NormalizedPetState, _ date: Date) -> NormalizedSessionSnapshot {
         NormalizedSessionSnapshot(id: id, title: id, state: state, updatedAt: date)
     }
