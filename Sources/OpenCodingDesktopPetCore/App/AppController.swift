@@ -16,11 +16,25 @@ public final class AppController {
         pollInterval: TimeInterval = 1.0
     ) {
         let preferencesStore = PreferencesStore()
-        let loadedPreferences = (try? preferencesStore.load()) ?? .default
+        let loadedPreferences: OverlayPreferences
+        do {
+            loadedPreferences = try preferencesStore.load()
+        } catch PreferencesStoreError.decodeFailed {
+            Self.logError("Failed to decode persisted overlay preferences; using defaults.")
+            loadedPreferences = .default
+        } catch {
+            Self.logError("Failed to load overlay preferences: \(error)")
+            loadedPreferences = .default
+        }
+
         self.overlayController = OverlayWindowController(
             preferences: loadedPreferences
         ) { preferences in
-            preferencesStore.save(preferences)
+            do {
+                try preferencesStore.save(preferences)
+            } catch {
+                Self.logError("Failed to persist overlay preferences: \(error)")
+            }
         }
         self.preferencesStore = preferencesStore
         self.stateEngine = StateEngine()
@@ -28,6 +42,11 @@ public final class AppController {
             codexHome: codexHome,
             pollInterval: pollInterval
         )
+    }
+
+    private static func logError(_ message: String) {
+        fputs("OpenCodingDesktopPet: \(message)\n", stderr)
+        fflush(stderr)
     }
 
     public func start() {

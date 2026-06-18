@@ -10,16 +10,17 @@ public final class OverlayWindowController: NSObject {
 
     public init(
         preferences: OverlayPreferences,
-        onPreferencesChanged: @escaping (OverlayPreferences) -> Void = { _ in }
+        onInteractionEnd: @escaping (OverlayPreferences) -> Void = { _ in }
     ) {
-        self.currentPreferences = preferences
+        let adjustedPreferences = Self.adjusted(preferences)
+        self.currentPreferences = adjustedPreferences
+        self.onPreferencesChanged = onInteractionEnd
         self.window = NSPanel(
-            contentRect: preferences.frame.nsRect,
+            contentRect: adjustedPreferences.frame.nsRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        self.onPreferencesChanged = onPreferencesChanged
         super.init()
         configureWindow()
     }
@@ -27,9 +28,10 @@ public final class OverlayWindowController: NSObject {
     public func show(animationView: NSView) {
         window.contentView = DraggableContainerView(
             content: animationView,
-            onInteractionStart: { [weak self] event, _ in self?.beginInteraction(event) },
+            onInteractionStart: { [weak self] event, mode in self?.beginInteraction(event, mode: mode) },
             onDragMove: { [weak self] event in self?.continueDrag(event) },
-            onResizeMove: { [weak self] event in self?.continueResize(event) }
+            onResizeMove: { [weak self] event in self?.continueResize(event) },
+            onInteractionEnd: { [weak self] event, _ in self?.endInteraction(event) }
         )
         window.orderFrontRegardless()
     }
@@ -43,7 +45,7 @@ public final class OverlayWindowController: NSObject {
         window.ignoresMouseEvents = currentPreferences.isClickThrough
     }
 
-    private func beginInteraction(_ event: NSEvent) {
+    private func beginInteraction(_ event: NSEvent, mode: InteractionMode) {
         initialMouseLocation = NSEvent.mouseLocation
         initialWindowFrame = window.frame
     }
@@ -61,7 +63,6 @@ public final class OverlayWindowController: NSObject {
                 y: initialWindowFrame.origin.y + delta.y
             )
         )
-        persistCurrentWindowFrame()
     }
 
     private func continueResize(_ event: NSEvent) {
@@ -91,6 +92,13 @@ public final class OverlayWindowController: NSObject {
             height: height
         )
         window.setFrame(frame, display: true)
+    }
+
+    private func endInteraction(_ event: NSEvent) {
+        guard initialMouseLocation != nil else { return }
+        _ = event
+        initialMouseLocation = nil
+        initialWindowFrame = nil
         persistCurrentWindowFrame()
     }
 
@@ -117,6 +125,49 @@ public final class OverlayWindowController: NSObject {
         currentPreferences.frame = CodableRect(window.frame)
         onPreferencesChanged(currentPreferences)
     }
+
+    private static func adjusted(_ preferences: OverlayPreferences) -> OverlayPreferences {
+        var adjusted = preferences
+        guard let constrainedFrame = constrainedFrame(preferences.frame.nsRect) else {
+            adjusted.frame = OverlayPreferences.defaultFrame
+            return adjusted
+        }
+        adjusted.frame = CodableRect(constrainedFrame)
+        return adjusted
+    }
+
+    private static func constrainedFrame(_ frame: NSRect) -> NSRect? {
+        guard let targetScreen = NSScreen.screens.first(where: { $0.visibleFrame.intersects(frame) }),
+              targetScreen.visibleFrame.width > 0,
+              targetScreen.visibleFrame.height > 0
+        else {
+            return nil
+        }
+
+        let visibleFrame = targetScreen.visibleFrame
+        let clampedWidth = min(frame.width, visibleFrame.width)
+        let clampedHeight = min(frame.height, visibleFrame.height)
+        guard clampedWidth > 0, clampedHeight > 0 else {
+            return nil
+        }
+
+        let clampedX = frame.minX.clamped(to: visibleFrame.minX...(visibleFrame.maxX - clampedWidth))
+        let clampedY = frame.minY.clamped(to: visibleFrame.minY...(visibleFrame.maxY - clampedHeight))
+        return NSRect(
+            x: clampedX,
+            y: clampedY,
+            width: clampedWidth,
+            height: clampedHeight
+        )
+    }
+}
+
+private extension Comparable {
+    func clamped(to limits: ClosedRange<Self>) -> Self {
+        if self < limits.lowerBound { return limits.lowerBound }
+        if self > limits.upperBound { return limits.upperBound }
+        return self
+    }
 }
 
 private enum InteractionMode {
@@ -128,6 +179,7 @@ private final class DraggableContainerView: NSView {
     private let onInteractionStart: (NSEvent, InteractionMode) -> Void
     private let onDragMove: (NSEvent) -> Void
     private let onResizeMove: (NSEvent) -> Void
+    private let onInteractionEnd: (NSEvent, InteractionMode) -> Void
     private var interactionMode: InteractionMode = .drag
     private let resizeHotspot: CGFloat = 18
 
@@ -135,11 +187,13 @@ private final class DraggableContainerView: NSView {
         content: NSView,
         onInteractionStart: @escaping (NSEvent, InteractionMode) -> Void,
         onDragMove: @escaping (NSEvent) -> Void,
-        onResizeMove: @escaping (NSEvent) -> Void
+        onResizeMove: @escaping (NSEvent) -> Void,
+        onInteractionEnd: @escaping (NSEvent, InteractionMode) -> Void
     ) {
         self.onInteractionStart = onInteractionStart
         self.onDragMove = onDragMove
         self.onResizeMove = onResizeMove
+        self.onInteractionEnd = onInteractionEnd
         super.init(frame: content.frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
@@ -170,6 +224,10 @@ private final class DraggableContainerView: NSView {
         case .resize:
             onResizeMove(event)
         }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        onInteractionEnd(event, interactionMode)
     }
 
     override func resetCursorRects() {

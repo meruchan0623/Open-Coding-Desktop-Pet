@@ -2,6 +2,7 @@ import Foundation
 
 public enum PreferencesStoreError: Error {
     case decodeFailed
+    case encodeFailed
 }
 
 public final class PreferencesStore {
@@ -14,12 +15,12 @@ public final class PreferencesStore {
         self.defaults = defaults
     }
 
-    public func save(_ preferences: OverlayPreferences) {
+    public func save(_ preferences: OverlayPreferences) throws {
         do {
             let data = try encoder.encode(preferences)
             defaults.set(data, forKey: Self.storageKey)
         } catch {
-            return
+            throw PreferencesStoreError.encodeFailed
         }
     }
 

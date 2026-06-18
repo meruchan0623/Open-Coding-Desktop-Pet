@@ -43,7 +43,7 @@ struct OverlayPreferencesTests {
             lockAspectRatio: false
         )
 
-        store.save(savedPreferences)
+        try store.save(savedPreferences)
         let loaded = try store.load()
 
         #expect(loaded == savedPreferences)
