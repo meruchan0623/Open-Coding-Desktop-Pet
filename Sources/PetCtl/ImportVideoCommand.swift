@@ -1,4 +1,5 @@
 import Foundation
+import OpenCodingDesktopPetCore
 
 enum ImportVideoCommandError: Error, Equatable, CustomStringConvertible {
     case missingValue(String)
@@ -16,7 +17,48 @@ struct ImportVideoCommand {
 
     func run() throws {
         let options = try parseOptions(arguments)
-        print("ready to import \(options.inputPath) as \(options.stateRawValue) into \(options.packagePath)")
+        guard let state = NormalizedPetState(rawValue: options.stateRawValue) else {
+            print("Unknown state: \(options.stateRawValue)")
+            exit(2)
+        }
+
+        let packageURL = URL(fileURLWithPath: options.packagePath, isDirectory: true)
+        let frameDirectoryName = "animations/\(options.stateRawValue)/frames"
+        let frameDirectoryURL = packageURL.appendingPathComponent(frameDirectoryName, isDirectory: true)
+
+        try FFmpegVideoImporter().extractFrames(
+            inputURL: URL(fileURLWithPath: options.inputPath),
+            outputDirectory: frameDirectoryURL,
+            keyColor: options.keyColor,
+            fps: options.fps
+        )
+
+        try AssetPackageWriter().writeAnimationManifest(
+            packageURL: packageURL,
+            state: state,
+            frameDirectory: frameDirectoryName,
+            fps: options.fps
+        )
+
+        let report = AssetQualityReport(
+            state: options.stateRawValue,
+            loopSeamScore: 0,
+            alphaCoverage: 0,
+            greenSpillScore: 0,
+            frameCount: try FrameSequenceLayerAnimator.frameURLs(in: frameDirectoryURL).count,
+            fps: options.fps,
+            warnings: [
+                "Frame count was recorded. Alpha coverage and green spill are intentionally reported as 0 in this first CLI slice."
+            ]
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(report)
+        try data.write(
+            to: packageURL.appendingPathComponent("animations/\(options.stateRawValue)/asset-report.json"),
+            options: .atomic
+        )
+        print("imported \(report.frameCount) frames for \(options.stateRawValue)")
     }
 
     func parseOptions(_ arguments: [String]) throws -> ImportVideoOptions {
