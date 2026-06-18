@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 public final class AppController {
     private let overlayController: OverlayWindowController
-    private var statusMenuController: StatusMenuController!
+    private var statusMenuController: StatusMenuController?
     private let settingsWindowController: SettingsWindowController
     private let codexHome: URL
     private let petPackage: PetPackage
@@ -62,18 +62,18 @@ public final class AppController {
             onTogglePet: { [weak self] in
                 self?.overlayController.toggleVisibility()
                 if let self {
-                    self.statusMenuController.setPetVisible(self.overlayController.isVisible)
+                    self.statusMenuController?.setPetVisible(self.overlayController.isVisible)
                 }
             },
             onOpenSettings: { [weak self] in self?.showSettings() },
             onReload: { [weak self] in self?.reloadCodexState() }
         )
-        statusMenuController.installMenu()
+        statusMenuController?.installMenu()
         let animationEngine = AnimationEngine(package: petPackage)
         self.animationEngine = animationEngine
         overlayController.show(animationView: animationEngine.view)
-        statusMenuController.setPetVisible(overlayController.isVisible)
-        statusMenuController.refreshVisibilityMenuTitle()
+        statusMenuController?.setPetVisible(overlayController.isVisible)
+        statusMenuController?.refreshVisibilityMenuTitle()
         animationEngine.apply(state: .idle)
 
         adapterTask = Task { @MainActor [weak self] in
@@ -99,6 +99,8 @@ public final class AppController {
     public func stop() {
         adapterTask?.cancel()
         adapterTask = nil
+        statusMenuController?.cleanup()
+        statusMenuController = nil
         Task { @MainActor [weak self] in
             guard let self else { return }
             await self.adapter.stop()

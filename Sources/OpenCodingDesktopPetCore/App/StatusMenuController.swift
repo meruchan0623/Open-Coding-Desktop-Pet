@@ -1,6 +1,4 @@
 import AppKit
-
-@MainActor
 public final class StatusMenuController: NSObject {
     private let statusItem: NSStatusItem
     public var onTogglePet: () -> Void
@@ -8,6 +6,7 @@ public final class StatusMenuController: NSObject {
     public var onReload: () -> Void
     private var isPetVisible: Bool
     private var togglePetItem: NSMenuItem?
+    private var didRemoveStatusItem = false
 
     public init(
         onTogglePet: @escaping () -> Void,
@@ -23,6 +22,7 @@ public final class StatusMenuController: NSObject {
         super.init()
     }
 
+    @MainActor
     public func installMenu() {
         statusItem.button?.title = "Codex"
 
@@ -66,28 +66,67 @@ public final class StatusMenuController: NSObject {
         refreshVisibilityMenuTitle()
     }
 
+    @MainActor
     public func refreshVisibilityMenuTitle() {
         guard let togglePetItem else { return }
         togglePetItem.title = isPetVisible ? "Hide Pet" : "Show Pet"
     }
 
+    @MainActor
     public func setPetVisible(_ visible: Bool) {
         isPetVisible = visible
         refreshVisibilityMenuTitle()
     }
 
+    @MainActor
+    public func cleanup() {
+        guard !didRemoveStatusItem else { return }
+        didRemoveStatusItem = true
+        NSStatusBar.system.removeStatusItem(statusItem)
+        statusItem.menu = nil
+        togglePetItem = nil
+    }
+
+    @MainActor
+    public func visibleMenuTitle() -> String {
+        isPetVisible ? "Hide Pet" : "Show Pet"
+    }
+
+    @MainActor
+    public func invokeToggle() {
+        togglePetVisibility(nil)
+    }
+
+    @MainActor
+    public func invokeOpenSettings() {
+        onOpenSettings()
+    }
+
+    @MainActor
+    public func invokeReload() {
+        onReload()
+    }
+
+    @MainActor
     @objc private func togglePetVisibility(_ sender: Any?) {
         isPetVisible.toggle()
         refreshVisibilityMenuTitle()
         onTogglePet()
     }
 
+    @MainActor
     @objc private func openSettings(_ sender: Any?) {
         onOpenSettings()
     }
 
+    @MainActor
     @objc private func reloadCodexState(_ sender: Any?) {
         onReload()
     }
 
+    deinit {
+        if !didRemoveStatusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+        }
+    }
 }
