@@ -3,20 +3,23 @@ import AppKit
 @MainActor
 public final class StatusMenuController: NSObject {
     private let statusItem: NSStatusItem
-    private let overlayWindowController: OverlayWindowController
-    private let onOpenSettings: () -> Void
-    private let onReloadCodexState: () -> Void
+    public var onTogglePet: () -> Void
+    public var onOpenSettings: () -> Void
+    public var onReload: () -> Void
+    private var isPetVisible: Bool
     private var togglePetItem: NSMenuItem?
 
     public init(
-        overlayWindowController: OverlayWindowController,
+        onTogglePet: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void,
-        onReloadCodexState: @escaping () -> Void
+        onReload: @escaping () -> Void,
+        isPetVisible: Bool = true
     ) {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        self.overlayWindowController = overlayWindowController
+        self.onTogglePet = onTogglePet
         self.onOpenSettings = onOpenSettings
-        self.onReloadCodexState = onReloadCodexState
+        self.onReload = onReload
+        self.isPetVisible = isPetVisible
         super.init()
     }
 
@@ -65,12 +68,18 @@ public final class StatusMenuController: NSObject {
 
     public func refreshVisibilityMenuTitle() {
         guard let togglePetItem else { return }
-        togglePetItem.title = overlayWindowController.isVisible ? "Hide Pet" : "Show Pet"
+        togglePetItem.title = isPetVisible ? "Hide Pet" : "Show Pet"
+    }
+
+    public func setPetVisible(_ visible: Bool) {
+        isPetVisible = visible
+        refreshVisibilityMenuTitle()
     }
 
     @objc private func togglePetVisibility(_ sender: Any?) {
-        overlayWindowController.toggleVisibility()
+        isPetVisible.toggle()
         refreshVisibilityMenuTitle()
+        onTogglePet()
     }
 
     @objc private func openSettings(_ sender: Any?) {
@@ -78,7 +87,7 @@ public final class StatusMenuController: NSObject {
     }
 
     @objc private func reloadCodexState(_ sender: Any?) {
-        onReloadCodexState()
+        onReload()
     }
 
 }

@@ -59,14 +59,20 @@ public final class AppController {
     public func start() {
         installMenu()
         statusMenuController = StatusMenuController(
-            overlayWindowController: overlayController,
-            onOpenSettings: { [weak self] in self?.openSettingsWindow() },
-            onReloadCodexState: { [weak self] in self?.reloadCodexState() }
+            onTogglePet: { [weak self] in
+                self?.overlayController.toggleVisibility()
+                if let self {
+                    self.statusMenuController.setPetVisible(self.overlayController.isVisible)
+                }
+            },
+            onOpenSettings: { [weak self] in self?.showSettings() },
+            onReload: { [weak self] in self?.reloadCodexState() }
         )
         statusMenuController.installMenu()
         let animationEngine = AnimationEngine(package: petPackage)
         self.animationEngine = animationEngine
         overlayController.show(animationView: animationEngine.view)
+        statusMenuController.setPetVisible(overlayController.isVisible)
         statusMenuController.refreshVisibilityMenuTitle()
         animationEngine.apply(state: .idle)
 
@@ -119,6 +125,10 @@ public final class AppController {
     private func openSettingsWindow() {
         settingsWindowController.update(text: currentDiagnosticText())
         settingsWindowController.show()
+    }
+
+    private func showSettings() {
+        openSettingsWindow()
     }
 
     private func reloadCodexState() {
