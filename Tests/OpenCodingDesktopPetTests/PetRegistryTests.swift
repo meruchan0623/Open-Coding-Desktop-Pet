@@ -2,10 +2,13 @@ import Foundation
 import Testing
 @testable import OpenCodingDesktopPetCore
 
-@Suite("PetRegistry")
+@Suite("PetRegistry", .serialized)
 struct PetRegistryTests {
     @Test("registry lists only valid pet packages")
     func listsValidPackages() throws {
+        let restoreEnv = preservePackageOverride()
+        defer { restoreEnv() }
+
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -19,11 +22,31 @@ struct PetRegistryTests {
         #expect(pets.first?.displayName == "Valid")
     }
 
-    @Test("load best package prefers selected pet id when valid")
-    func loadBestAvailablePackagePrefersSelected() throws {
+    @Test("registry accepts manifest-only packages")
+    func listsManifestOnlyPackages() throws {
+        let restoreEnv = preservePackageOverride()
+        defer { restoreEnv() }
+
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        unsetenv("OPEN_CODING_DESKTOP_PET_PACKAGE")
+
+        let manifestRoot = root.appendingPathComponent("manifest", isDirectory: true)
+        try makePet(manifestRoot, displayName: "Manifest", id: "manifest", hasSpritesheet: false)
+        try makeAnimationManifest(manifestRoot, state: "idle")
+
+        let registry = PetRegistry(petsRoot: root)
+        let pets = try registry.availablePets()
+
+        #expect(pets.map { $0.id } == ["manifest"])
+    }
+
+    @Test("load best package prefers selected pet id when valid")
+    func loadBestAvailablePackagePrefersSelected() throws {
+        let restoreEnv = preservePackageOverride()
+        defer { restoreEnv() }
+
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
 
         let alphaRoot = root.appendingPathComponent("alpha", isDirectory: true)
         let betaRoot = root.appendingPathComponent("beta", isDirectory: true)
@@ -47,6 +70,9 @@ struct PetRegistryTests {
 
     @Test("env override still takes precedence over selected store")
     func envOverrideWinsOverSelection() throws {
+        let restoreEnv = preservePackageOverride()
+        defer { restoreEnv() }
+
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -61,7 +87,6 @@ struct PetRegistryTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         selectedPetStore.save(selectedPetID: "pet")
         setenv("OPEN_CODING_DESKTOP_PET_PACKAGE", overrideRoot.path, 1)
-        defer { unsetenv("OPEN_CODING_DESKTOP_PET_PACKAGE") }
 
         let package = PetPackageLoader(
             fileManager: .default,
@@ -70,6 +95,19 @@ struct PetRegistryTests {
         ).loadBestAvailablePackage()
 
         #expect(package.id == "override")
+    }
+
+    @Test("selected pet store clears selection explicitly")
+    func selectedPetStoreClearsSelection() {
+        let suiteName = "SelectedPetStoreTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let selectedPetStore = SelectedPetStore(userDefaults: defaults)
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        selectedPetStore.save(selectedPetID: "pet")
+        selectedPetStore.save(selectedPetID: nil)
+
+        #expect(selectedPetStore.selectedPetID() == nil)
     }
 
     private func makePet(_ root: URL, displayName: String, id: String, hasSpritesheet: Bool) throws {
@@ -82,6 +120,33 @@ struct PetRegistryTests {
                 atPath: root.appendingPathComponent("spritesheet.png").path,
                 contents: Data()
             )
+        }
+    }
+
+    private func makeAnimationManifest(_ root: URL, state: String) throws {
+        let animationRoot = root.appendingPathComponent("animations/\(state)", isDirectory: true)
+        try FileManager.default.createDirectory(at: animationRoot, withIntermediateDirectories: true)
+        try """
+        {
+          "type": "frame-sequence",
+          "directory": "frames",
+          "fps": 12,
+          "loopMode": "loop",
+          "scaleMode": "fit"
+        }
+        """.write(to: animationRoot.appendingPathComponent("animation.json"), atomically: true, encoding: .utf8)
+    }
+
+    private func preservePackageOverride() -> () -> Void {
+        let key = "OPEN_CODING_DESKTOP_PET_PACKAGE"
+        let original = getenv(key).map { String(cString: $0) }
+        unsetenv(key)
+        return {
+            if let original {
+                setenv(key, original, 1)
+            } else {
+                unsetenv(key)
+            }
         }
     }
 

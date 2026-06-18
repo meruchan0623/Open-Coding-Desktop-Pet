@@ -41,8 +41,10 @@ public final class PetRegistry {
         }
 
         let spritesheetPath = object["spritesheetPath"] as? String
-        if let spritesheetPath,
-           !fileManager.fileExists(atPath: rootURL.appendingPathComponent(spritesheetPath).path) {
+        let hasSpritesheet = spritesheetPath.map {
+            fileManager.fileExists(atPath: rootURL.appendingPathComponent($0).path)
+        } ?? false
+        if !hasSpritesheet && !hasAnimationManifest(rootURL: rootURL) {
             return nil
         }
 
@@ -53,5 +55,25 @@ public final class PetRegistry {
             description: (object["description"] as? String) ?? "",
             rootURL: rootURL
         )
+    }
+
+    private func hasAnimationManifest(rootURL: URL) -> Bool {
+        let animationsRoot = rootURL.appendingPathComponent("animations", isDirectory: true)
+        guard let stateDirectories = try? fileManager.contentsOfDirectory(
+            at: animationsRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return false
+        }
+
+        return stateDirectories.contains { stateDirectory in
+            guard (try? stateDirectory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+                return false
+            }
+            return fileManager.fileExists(
+                atPath: stateDirectory.appendingPathComponent("animation.json").path
+            )
+        }
     }
 }

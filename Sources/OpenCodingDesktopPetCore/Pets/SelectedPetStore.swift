@@ -13,6 +13,15 @@ public final class SelectedPetStore {
     }
 
     public func save(selectedPetID: String?) {
+        guard let selectedPetID else {
+            removeSelection()
+            return
+        }
+
         userDefaults.set(selectedPetID, forKey: Self.storageKey)
+    }
+
+    public func removeSelection() {
+        userDefaults.removeObject(forKey: Self.storageKey)
     }
 }
