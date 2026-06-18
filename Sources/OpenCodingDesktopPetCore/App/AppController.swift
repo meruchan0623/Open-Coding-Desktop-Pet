@@ -47,7 +47,10 @@ public final class AppController {
             codexHome: codexHome,
             pollInterval: pollInterval
         )
-        self.petPackage = PetPackageLoader().loadBestAvailablePackage()
+        let petsRoot = codexHome.appendingPathComponent("pets", isDirectory: true)
+        self.petPackage = PetPackageLoader(
+            petsRoot: petsRoot
+        ).loadBestAvailablePackage()
         self.settingsWindowController = SettingsWindowController()
     }
 

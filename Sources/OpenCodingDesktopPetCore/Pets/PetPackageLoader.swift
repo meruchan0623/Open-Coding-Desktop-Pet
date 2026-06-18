@@ -7,9 +7,19 @@ public enum PetPackageLoaderError: Error, Equatable {
 
 public final class PetPackageLoader {
     private let fileManager: FileManager
+    private let registry: PetRegistry
+    private let selectedPetStore: SelectedPetStore
 
-    public init(fileManager: FileManager = .default) {
+    public init(
+        fileManager: FileManager = .default,
+        petsRoot: URL? = nil,
+        selectedPetStore: SelectedPetStore = .init()
+    ) {
         self.fileManager = fileManager
+        let petsRoot = petsRoot ?? CodexPaths.defaultCodexHome()
+            .appendingPathComponent("pets", isDirectory: true)
+        self.registry = PetRegistry(petsRoot: petsRoot, fileManager: fileManager)
+        self.selectedPetStore = selectedPetStore
     }
 
     public func loadBestAvailablePackage() -> PetPackage {
@@ -19,9 +29,16 @@ public final class PetPackageLoader {
             }
         }
 
-        let codexPets = CodexPaths.defaultCodexHome().appendingPathComponent("pets", isDirectory: true)
-        if let first = firstPetDirectory(in: codexPets),
-           let package = try? loadPackage(at: first) {
+        let registryPets = (try? registry.availablePets()) ?? []
+
+        if let selectedPetID = selectedPetStore.selectedPetID(),
+           let selectedPet = registryPets.first(where: { $0.id == selectedPetID }),
+           let package = try? loadPackage(at: selectedPet.rootURL) {
+            return package
+        }
+
+        if let first = registryPets.first,
+           let package = try? loadPackage(at: first.rootURL) {
             return package
         }
 
@@ -93,24 +110,6 @@ public final class PetPackageLoader {
         }
 
         return result
-    }
-
-    private func firstPetDirectory(in root: URL) -> URL? {
-        guard let entries = try? fileManager.contentsOfDirectory(
-            at: root,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return nil
-        }
-
-        return entries
-            .filter { url in
-                (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-                    && fileManager.fileExists(atPath: url.appendingPathComponent("pet.json").path)
-            }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .first
     }
 
     private func manifestDirectoryName(for state: NormalizedPetState) -> String {
