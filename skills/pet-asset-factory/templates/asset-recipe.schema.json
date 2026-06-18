@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["petId", "states"],
+  "properties": {
+    "petId": { "type": "string" },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "motion", "durationSeconds", "loop", "backgroundColor", "firstFrameEqualsLastFrame"],
+        "properties": {
+          "name": { "type": "string" },
+          "motion": { "type": "string" },
+          "durationSeconds": { "type": "integer", "minimum": 1 },
+          "loop": { "type": "boolean" },
+          "backgroundColor": { "type": "string", "pattern": "^[0-9A-Fa-f]{6}$" },
+          "firstFrameEqualsLastFrame": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}
