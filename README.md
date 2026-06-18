@@ -39,13 +39,13 @@ open .build/OpenCodingDesktopPet.app
 
 The app runs as an accessory app via `LSUIElement`, so it does not show a Dock icon by default.
 
-## Codex Pet Parity Verification
+## Codex Pet Parity Preflight
 
 ```bash
 ./scripts/parity-smoke.sh
 ```
 
-After the script passes, complete `artifacts/parity/manual-checklist.md` with real Codex screenshots before claiming full parity.
+The script verifies build/test prerequisites and creates `artifacts/parity/manual-checklist.md` if it does not already exist. It does not compare screenshots or prove full parity by itself; complete the checklist with real Codex and OpenCodingDesktopPet screenshots before marking parity as accepted.
 
 ## Pet Package
 

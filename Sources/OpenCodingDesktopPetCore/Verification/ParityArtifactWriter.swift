@@ -13,11 +13,14 @@ public enum ParityArtifactWriter {
         _ records: [ParityVerificationRecord],
         to url: URL
     ) throws {
-        let data = try JSONEncoder().encode(records)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(records)
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try data.write(to: url)
+        try data.write(to: url, options: .atomic)
     }
 }

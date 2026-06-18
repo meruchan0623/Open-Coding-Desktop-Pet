@@ -5,3 +5,9 @@ DerivedData/
 *.xcuserstate
 *.xcworkspace/xcuserdata/
 *.xcodeproj/xcuserdata/
+artifacts/parity/*.md
+artifacts/parity/*.json
+artifacts/parity/*.png
+artifacts/parity/*.jpg
+artifacts/parity/*.jpeg
+!artifacts/parity/.gitkeep

@@ -9,7 +9,10 @@ swift build
 ./scripts/build-app.sh
 
 mkdir -p artifacts/parity
-cat > artifacts/parity/manual-checklist.md <<'MARKDOWN'
+CHECKLIST="artifacts/parity/manual-checklist.md"
+
+if [[ ! -f "$CHECKLIST" ]]; then
+  cat > "$CHECKLIST" <<'MARKDOWN'
 # Codex Pet Parity Manual Checklist
 
 - [ ] Codex idle -> OpenCodingDesktopPet idle
@@ -28,5 +31,8 @@ cat > artifacts/parity/manual-checklist.md <<'MARKDOWN'
 - [ ] Screenshot saved: codex-review.png
 - [ ] Screenshot saved: open-pet-review.png
 MARKDOWN
+else
+  echo "Existing $CHECKLIST preserved."
+fi
 
-echo "Parity smoke prerequisites passed. Complete artifacts/parity/manual-checklist.md manually."
+echo "Parity smoke prerequisites passed. Complete $CHECKLIST manually."
