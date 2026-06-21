@@ -19,7 +19,7 @@ public struct SpritesheetGeometry: Equatable, Sendable {
     public var cellWidth: Int
     public var cellHeight: Int
 
-    public init(columns: Int = 8, rows: Int = 9, cellWidth: Int = 192, cellHeight: Int = 208) {
+    public init(columns: Int = 12, rows: Int = 9, cellWidth: Int = 192, cellHeight: Int = 208) {
         self.columns = columns
         self.rows = rows
         self.cellWidth = cellWidth

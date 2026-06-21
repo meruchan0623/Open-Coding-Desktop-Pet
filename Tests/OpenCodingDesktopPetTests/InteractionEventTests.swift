@@ -22,4 +22,39 @@ struct InteractionEventTests {
         #expect(action.visualState == .running)
         #expect(action.semanticActivity == .testing)
     }
+
+    @Test("finished command maps to success jump")
+    func finishedCommandMapsToSuccess() {
+        let action = InteractionPolicyEngine().resolve(
+            event: InteractionEvent(
+                id: "2",
+                source: .terminal,
+                activity: .testing,
+                phase: .finished,
+                occurredAt: Date(timeIntervalSince1970: 1_000),
+                commandSummary: "swift test"
+            )
+        )
+
+        #expect(action.visualState == .jumping)
+        #expect(action.semanticActivity == .success)
+        #expect(action.message == "completed: swift test")
+    }
+
+    @Test("remote risk maps to failed visual state")
+    func remoteRiskMapsToFailedVisualState() {
+        let action = InteractionPolicyEngine().resolve(
+            event: InteractionEvent(
+                id: "3",
+                source: .terminal,
+                activity: .remoteRisk,
+                phase: .started,
+                occurredAt: Date(timeIntervalSince1970: 1_000),
+                commandSummary: "kubectl delete pod api"
+            )
+        )
+
+        #expect(action.visualState == .failed)
+        #expect(action.semanticActivity == .remoteRisk)
+    }
 }

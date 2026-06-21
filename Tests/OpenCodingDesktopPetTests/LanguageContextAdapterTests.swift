@@ -41,6 +41,26 @@ struct LanguageContextAdapterTests {
         #expect(context.packageManager == "pnpm")
     }
 
+    @Test("detects language from edited file paths")
+    func detectsLanguageFromFilePaths() {
+        let adapter = LanguageContextAdapter()
+
+        #expect(adapter.detect(fileURL: URL(fileURLWithPath: "/tmp/App.swift")) == .swift)
+        #expect(adapter.detect(fileURL: URL(fileURLWithPath: "/tmp/Button.tsx")) == .typescript)
+        #expect(adapter.detect(fileURL: URL(fileURLWithPath: "/tmp/main.py")) == .python)
+        #expect(adapter.detect(fileURL: URL(fileURLWithPath: "/tmp/server.go")) == .go)
+        #expect(adapter.detect(fileURL: URL(fileURLWithPath: "/tmp/README.md")) == .markdown)
+        #expect(adapter.detect(fileURL: URL(fileURLWithPath: "/tmp/config.yaml")) == .yaml)
+        #expect(adapter.detect(fileURL: URL(fileURLWithPath: "/tmp/Dockerfile")) == .shell)
+    }
+
+    @Test("language display names and asset state names are stable")
+    func languageDisplayAndAssetNames() {
+        #expect(CodingLanguage.swift.displayName(language: .zhHans) == "Swift")
+        #expect(CodingLanguage.markdown.displayName(language: .zhHans) == "Markdown 文档")
+        #expect(CodingLanguage.typescript.writingAssetStateName == "writing-typescript")
+    }
+
     private func temporaryDirectory() throws -> URL {
         let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

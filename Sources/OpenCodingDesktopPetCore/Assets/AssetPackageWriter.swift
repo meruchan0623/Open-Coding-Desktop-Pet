@@ -6,13 +6,27 @@ public struct AssetPackageWriter {
     public func writeAnimationManifest(
         packageURL: URL,
         state: NormalizedPetState,
-        frameDirectory: String,
-        fps: Double
+        manifest: AnimationManifest
     ) throws {
         let stateDirectory = packageURL
             .appendingPathComponent("animations", isDirectory: true)
             .appendingPathComponent(directoryName(for: state), isDirectory: true)
         try FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
+        var nextManifest = manifest
+        nextManifest.state = state
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(nextManifest)
+        try data.write(to: stateDirectory.appendingPathComponent("animation.json"), options: .atomic)
+    }
+
+    public func writeAnimationManifest(
+        packageURL: URL,
+        state: NormalizedPetState,
+        frameDirectory: String,
+        fps: Double
+    ) throws {
         let manifest = AnimationManifest(
             type: .frameSequence,
             file: frameDirectory,
@@ -21,10 +35,7 @@ public struct AssetPackageWriter {
             scaleMode: .fit,
             state: state
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(manifest)
-        try data.write(to: stateDirectory.appendingPathComponent("animation.json"), options: .atomic)
+        try writeAnimationManifest(packageURL: packageURL, state: state, manifest: manifest)
     }
 
     private func directoryName(for state: NormalizedPetState) -> String {

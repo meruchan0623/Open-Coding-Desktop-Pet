@@ -21,8 +21,10 @@ public enum NormalizedPetState: String, Codable, CaseIterable, Sendable {
             return 40
         case .review:
             return 30
-        case .waving, .jumping:
+        case .waving:
             return 25
+        case .jumping:
+            return 10
         case .running:
             return 20
         case .idle:
@@ -32,6 +34,7 @@ public enum NormalizedPetState: String, Codable, CaseIterable, Sendable {
 }
 
 public struct NormalizedSessionSnapshot: Equatable, Sendable {
+    public var responseRequirement: UserResponseRequirement
     public var id: String
     public var title: String
     public var state: NormalizedPetState
@@ -41,7 +44,10 @@ public struct NormalizedSessionSnapshot: Equatable, Sendable {
     public var activeLanguage: String?
     public var activeTool: String?
     public var activeCommand: String?
+    public var lastPlaintextOutput: String?
+    public var lastToolCallSummary: String?
     public var summary: String?
+    public var dismissalKey: String?
 
     public init(
         id: String,
@@ -53,8 +59,13 @@ public struct NormalizedSessionSnapshot: Equatable, Sendable {
         activeLanguage: String? = nil,
         activeTool: String? = nil,
         activeCommand: String? = nil,
-        summary: String? = nil
+        lastPlaintextOutput: String? = nil,
+        lastToolCallSummary: String? = nil,
+        responseRequirement: UserResponseRequirement = .none,
+        summary: String? = nil,
+        dismissalKey: String? = nil
     ) {
+        self.responseRequirement = responseRequirement
         self.id = id
         self.title = title
         self.state = state
@@ -64,6 +75,15 @@ public struct NormalizedSessionSnapshot: Equatable, Sendable {
         self.activeLanguage = activeLanguage
         self.activeTool = activeTool
         self.activeCommand = activeCommand
+        self.lastPlaintextOutput = lastPlaintextOutput
+        self.lastToolCallSummary = lastToolCallSummary
         self.summary = summary
+        self.dismissalKey = dismissalKey
     }
+}
+
+public enum UserResponseRequirement: String, Codable, Equatable, Sendable {
+    case none
+    case needsReply
+    case needsApproval
 }

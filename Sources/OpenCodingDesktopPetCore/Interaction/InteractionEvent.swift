@@ -37,6 +37,7 @@ public struct InteractionEvent: Codable, Equatable, Sendable {
     public var occurredAt: Date
     public var projectPath: String?
     public var commandSummary: String?
+    public var exitCode: Int32?
 
     public init(
         id: String,
@@ -45,7 +46,8 @@ public struct InteractionEvent: Codable, Equatable, Sendable {
         phase: InteractionPhase,
         occurredAt: Date,
         projectPath: String? = nil,
-        commandSummary: String? = nil
+        commandSummary: String? = nil,
+        exitCode: Int32? = nil
     ) {
         self.id = id
         self.source = source
@@ -54,6 +56,7 @@ public struct InteractionEvent: Codable, Equatable, Sendable {
         self.occurredAt = occurredAt
         self.projectPath = projectPath
         self.commandSummary = commandSummary
+        self.exitCode = exitCode
     }
 }
 

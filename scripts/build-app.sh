@@ -27,5 +27,14 @@ rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH/$APP_NAME" "$MACOS_DIR/$APP_NAME"
 cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS_DIR/Info.plist"
+find "$ROOT_DIR/Resources" -maxdepth 1 -type f \( -name '*.png' -o -name '*.icns' \) -exec cp {} "$RESOURCES_DIR/" \;
+mkdir -p "$RESOURCES_DIR/skills"
+cp -R "$ROOT_DIR/skills/pet-asset-factory" "$RESOURCES_DIR/skills/pet-asset-factory"
 
 echo "Built $APP_DIR"
+
+if [[ "${INSTALL_TO_APPLICATIONS:-0}" == "1" ]]; then
+  rm -rf "/Applications/$APP_NAME.app"
+  cp -R "$APP_DIR" "/Applications/$APP_NAME.app"
+  echo "Installed /Applications/$APP_NAME.app"
+fi

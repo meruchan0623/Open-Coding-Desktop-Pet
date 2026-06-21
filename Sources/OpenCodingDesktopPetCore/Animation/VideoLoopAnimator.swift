@@ -12,6 +12,8 @@ public final class VideoLoopAnimator {
     private var activeLayer: AVPlayerLayer?
     private var standbyLayer: AVPlayerLayer?
     private var loopTimer: Timer?
+    private var pendingConfigurationTask: Task<Void, Never>?
+    private var wantsPlayback = false
     private var videoDuration: TimeInterval = 0
     private var crossfadeDuration: TimeInterval
     private var videoGravity: AVLayerVideoGravity = .resizeAspect
@@ -43,11 +45,17 @@ public final class VideoLoopAnimator {
 
     public func layout(in bounds: CGRect) {
         containerLayer.frame = bounds
-        activeLayer?.frame = bounds
-        standbyLayer?.frame = bounds
+        let localBounds = CGRect(origin: .zero, size: bounds.size)
+        activeLayer?.frame = localBounds
+        standbyLayer?.frame = localBounds
+    }
+
+    var debugVideoLayerCount: Int {
+        containerLayer.sublayers?.count ?? 0
     }
 
     public func play() {
+        wantsPlayback = true
         fade(to: 1)
         queuePlayer?.play()
         activePlayer?.play()
@@ -55,6 +63,7 @@ public final class VideoLoopAnimator {
     }
 
     public func stop() {
+        wantsPlayback = false
         fade(to: 0)
         queuePlayer?.pause()
         activePlayer?.pause()
@@ -64,6 +73,8 @@ public final class VideoLoopAnimator {
     }
 
     private func resetPlayback() {
+        pendingConfigurationTask?.cancel()
+        pendingConfigurationTask = nil
         loopTimer?.invalidate()
         loopTimer = nil
         queuePlayer?.pause()
@@ -92,33 +103,63 @@ public final class VideoLoopAnimator {
     }
 
     private func configureCrossfadeLoop(videoURL: URL) {
-        let asset = AVAsset(url: videoURL)
-        videoDuration = CMTimeGetSeconds(asset.duration)
-
-        guard videoDuration.isFinite, videoDuration > crossfadeDuration + 0.1 else {
+        guard FileManager.default.fileExists(atPath: videoURL.path) else {
             configureSimpleLoop(videoURL: videoURL)
             return
         }
 
-        let firstPlayer = AVPlayer(playerItem: AVPlayerItem(asset: asset))
-        let secondPlayer = AVPlayer(playerItem: AVPlayerItem(asset: asset))
-        let firstLayer = AVPlayerLayer(player: firstPlayer)
-        let secondLayer = AVPlayerLayer(player: secondPlayer)
+        let asset = AVAsset(url: videoURL)
+        pendingConfigurationTask = Task { @MainActor [weak self] in
+            let duration: CMTime
+            if #available(macOS 13.0, *) {
+                do {
+                    duration = try await asset.load(.duration)
+                } catch {
+                    self?.configureSimpleLoop(videoURL: videoURL)
+                    if self?.wantsPlayback == true {
+                        self?.play()
+                    }
+                    return
+                }
+            } else {
+                duration = (asset.value(forKey: "duration") as? CMTime) ?? .invalid
+            }
 
-        firstLayer.videoGravity = videoGravity
-        secondLayer.videoGravity = videoGravity
-        firstLayer.frame = containerLayer.bounds
-        secondLayer.frame = containerLayer.bounds
-        firstLayer.opacity = 1
-        secondLayer.opacity = 0
+            guard let self, !Task.isCancelled else { return }
+            self.videoDuration = CMTimeGetSeconds(duration)
 
-        containerLayer.addSublayer(firstLayer)
-        containerLayer.addSublayer(secondLayer)
+            guard self.videoDuration.isFinite, self.videoDuration > self.crossfadeDuration + 0.1 else {
+                self.configureSimpleLoop(videoURL: videoURL)
+                if self.wantsPlayback {
+                    self.play()
+                }
+                return
+            }
 
-        activePlayer = firstPlayer
-        standbyPlayer = secondPlayer
-        activeLayer = firstLayer
-        standbyLayer = secondLayer
+            let firstPlayer = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+            let secondPlayer = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+            let firstLayer = AVPlayerLayer(player: firstPlayer)
+            let secondLayer = AVPlayerLayer(player: secondPlayer)
+
+            firstLayer.videoGravity = self.videoGravity
+            secondLayer.videoGravity = self.videoGravity
+            firstLayer.frame = self.containerLayer.bounds
+            secondLayer.frame = self.containerLayer.bounds
+            firstLayer.opacity = 1
+            secondLayer.opacity = 0
+
+            self.containerLayer.addSublayer(firstLayer)
+            self.containerLayer.addSublayer(secondLayer)
+
+            self.activePlayer = firstPlayer
+            self.standbyPlayer = secondPlayer
+            self.activeLayer = firstLayer
+            self.standbyLayer = secondLayer
+
+            if self.wantsPlayback {
+                self.play()
+            }
+        }
     }
 
     private func scheduleCrossfadeIfNeeded() {

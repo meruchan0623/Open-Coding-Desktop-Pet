@@ -7,11 +7,21 @@ public final class AnimationEngine {
     private let package: PetPackage
     private let spriteLayer = CALayer()
     private let frameSequenceLayer = CALayer()
-    private let placeholderLayer = CAShapeLayer()
+    private let placeholderContainerLayer = CALayer()
+    private let placeholderShadowLayer = CAShapeLayer()
+    private let placeholderBodyLayer = CAShapeLayer()
+    private let placeholderLeftEarLayer = CAShapeLayer()
+    private let placeholderRightEarLayer = CAShapeLayer()
+    private let placeholderFaceLayer = CAShapeLayer()
+    private let placeholderLeftEyeLayer = CAShapeLayer()
+    private let placeholderRightEyeLayer = CAShapeLayer()
+    private let placeholderMouthLayer = CAShapeLayer()
+    private let placeholderHighlightLayer = CAShapeLayer()
     private let videoAnimator = VideoLoopAnimator()
     private lazy var spriteAnimator = SpritesheetLayerAnimator(layer: spriteLayer)
     private lazy var frameSequenceAnimator = FrameSequenceLayerAnimator(layer: frameSequenceLayer)
     private var currentState: NormalizedPetState?
+    private var contentScale: CGFloat = CGFloat(OverlayPreferences.defaultAnimationContentScale)
 
     public init(package: PetPackage) {
         self.package = package
@@ -31,7 +41,7 @@ public final class AnimationEngine {
 
         switch manifest.type {
         case .spritesheet:
-            showSpritesheet(state: state)
+            showSpritesheet(state: state, manifest: manifest)
         case .videoLoop:
             showVideo(manifest: manifest)
         case .frameSequence:
@@ -41,13 +51,25 @@ public final class AnimationEngine {
         }
     }
 
+    public func applyContentScale(_ scale: Double) {
+        contentScale = CGFloat(OverlayPreferences.clampedAnimationContentScale(scale))
+        layout()
+    }
+
     public func layout() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        spriteLayer.frame = view.bounds
-        frameSequenceLayer.frame = view.bounds
-        placeholderLayer.frame = view.bounds
-        videoAnimator.layout(in: view.bounds)
+        let animationFrame = scaledAnimationFrame(in: view.bounds)
+        spriteLayer.frame = animationFrame
+        frameSequenceLayer.frame = animationFrame
+        placeholderContainerLayer.bounds = CGRect(x: 0, y: 0, width: 120, height: 120)
+        placeholderContainerLayer.position = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        placeholderContainerLayer.sublayers?.forEach {
+            $0.frame = CGRect(x: 0, y: 0, width: 120, height: 120)
+        }
+        let scale = min(view.bounds.width, view.bounds.height) / 120
+        placeholderContainerLayer.transform = CATransform3DMakeScale(scale, scale, 1)
+        videoAnimator.layout(in: animationFrame)
         CATransaction.commit()
     }
 
@@ -57,11 +79,25 @@ public final class AnimationEngine {
         view.layer?.addSublayer(spriteLayer)
         view.layer?.addSublayer(frameSequenceLayer)
         view.layer?.addSublayer(videoAnimator.containerLayer)
-        view.layer?.addSublayer(placeholderLayer)
+        view.layer?.addSublayer(placeholderContainerLayer)
         view.onLayout = { [weak self] in
             self?.layout()
         }
         configurePlaceholder()
+    }
+
+    private func scaledAnimationFrame(in bounds: CGRect) -> CGRect {
+        guard contentScale != 1 else { return bounds }
+        let scaledSize = CGSize(
+            width: bounds.width * contentScale,
+            height: bounds.height * contentScale
+        )
+        return CGRect(
+            x: bounds.midX - scaledSize.width / 2,
+            y: bounds.midY - scaledSize.height / 2,
+            width: scaledSize.width,
+            height: scaledSize.height
+        )
     }
 
     private func loadInitialAssets() {
@@ -70,13 +106,21 @@ public final class AnimationEngine {
         }
     }
 
-    private func showSpritesheet(state: NormalizedPetState) {
-        placeholderLayer.opacity = 0
+    private func showSpritesheet(state: NormalizedPetState, manifest: AnimationManifest) {
+        placeholderContainerLayer.opacity = 0
         frameSequenceAnimator.stop()
         frameSequenceLayer.opacity = 0
         videoAnimator.stop()
         spriteLayer.opacity = 1
-        spriteAnimator.play(state: state)
+        spriteAnimator.play(
+            state: state,
+            geometry: SpritesheetGeometry(
+                columns: manifest.columns ?? SpritesheetAnimator.codexGeometry.columns,
+                rows: manifest.rows ?? SpritesheetAnimator.codexGeometry.rows,
+                cellWidth: manifest.cellWidth ?? SpritesheetAnimator.codexGeometry.cellWidth,
+                cellHeight: manifest.cellHeight ?? SpritesheetAnimator.codexGeometry.cellHeight
+            )
+        )
     }
 
     private func showVideo(manifest: AnimationManifest) {
@@ -88,7 +132,7 @@ public final class AnimationEngine {
         spriteLayer.opacity = 0
         frameSequenceAnimator.stop()
         frameSequenceLayer.opacity = 0
-        placeholderLayer.opacity = 0
+        placeholderContainerLayer.opacity = 0
         videoAnimator.load(
             videoURL: root.appendingPathComponent(file),
             loopMode: manifest.loopMode ?? .loop,
@@ -120,7 +164,7 @@ public final class AnimationEngine {
         spriteAnimator.stop()
         spriteLayer.opacity = 0
         videoAnimator.stop()
-        placeholderLayer.opacity = 0
+        placeholderContainerLayer.opacity = 0
         frameSequenceLayer.opacity = 1
         frameSequenceAnimator.play()
     }
@@ -131,19 +175,60 @@ public final class AnimationEngine {
         frameSequenceAnimator.stop()
         frameSequenceLayer.opacity = 0
         videoAnimator.stop()
-        placeholderLayer.opacity = 1
-        placeholderLayer.fillColor = color(for: state).cgColor
+        placeholderContainerLayer.opacity = 1
+        placeholderBodyLayer.fillColor = color(for: state).cgColor
+        placeholderLeftEarLayer.fillColor = color(for: state).withAlphaComponent(0.82).cgColor
+        placeholderRightEarLayer.fillColor = color(for: state).withAlphaComponent(0.82).cgColor
     }
 
     private func configurePlaceholder() {
-        placeholderLayer.path = CGPath(ellipseIn: CGRect(x: 12, y: 12, width: 88, height: 96), transform: nil)
-        placeholderLayer.fillColor = NSColor.systemBlue.cgColor
-        placeholderLayer.strokeColor = NSColor.white.withAlphaComponent(0.8).cgColor
-        placeholderLayer.lineWidth = 4
-        placeholderLayer.shadowColor = NSColor.black.cgColor
-        placeholderLayer.shadowOpacity = 0.22
-        placeholderLayer.shadowRadius = 12
-        placeholderLayer.shadowOffset = CGSize(width: 0, height: -3)
+        let layers = [
+            placeholderShadowLayer,
+            placeholderLeftEarLayer,
+            placeholderRightEarLayer,
+            placeholderBodyLayer,
+            placeholderFaceLayer,
+            placeholderLeftEyeLayer,
+            placeholderRightEyeLayer,
+            placeholderMouthLayer,
+            placeholderHighlightLayer
+        ]
+        layers.forEach { placeholderContainerLayer.addSublayer($0) }
+
+        placeholderShadowLayer.path = CGPath(ellipseIn: CGRect(x: 22, y: 104, width: 74, height: 12), transform: nil)
+        placeholderShadowLayer.fillColor = NSColor.black.withAlphaComponent(0.14).cgColor
+
+        placeholderLeftEarLayer.path = CGPath(ellipseIn: CGRect(x: 16, y: 24, width: 34, height: 42), transform: nil)
+        placeholderRightEarLayer.path = CGPath(ellipseIn: CGRect(x: 70, y: 24, width: 34, height: 42), transform: nil)
+
+        placeholderBodyLayer.path = CGPath(ellipseIn: CGRect(x: 24, y: 22, width: 72, height: 86), transform: nil)
+        placeholderBodyLayer.fillColor = NSColor.systemBlue.cgColor
+        placeholderBodyLayer.strokeColor = NSColor.white.withAlphaComponent(0.86).cgColor
+        placeholderBodyLayer.lineWidth = 4
+        placeholderBodyLayer.shadowColor = NSColor.black.cgColor
+        placeholderBodyLayer.shadowOpacity = 0.20
+        placeholderBodyLayer.shadowRadius = 12
+        placeholderBodyLayer.shadowOffset = CGSize(width: 0, height: -3)
+
+        placeholderFaceLayer.path = CGPath(ellipseIn: CGRect(x: 37, y: 44, width: 46, height: 40), transform: nil)
+        placeholderFaceLayer.fillColor = NSColor.white.withAlphaComponent(0.88).cgColor
+
+        placeholderLeftEyeLayer.path = CGPath(ellipseIn: CGRect(x: 48, y: 59, width: 6, height: 8), transform: nil)
+        placeholderRightEyeLayer.path = CGPath(ellipseIn: CGRect(x: 67, y: 59, width: 6, height: 8), transform: nil)
+        placeholderLeftEyeLayer.fillColor = NSColor.black.withAlphaComponent(0.72).cgColor
+        placeholderRightEyeLayer.fillColor = NSColor.black.withAlphaComponent(0.72).cgColor
+
+        let mouthPath = CGMutablePath()
+        mouthPath.move(to: CGPoint(x: 56, y: 73))
+        mouthPath.addQuadCurve(to: CGPoint(x: 66, y: 73), control: CGPoint(x: 61, y: 78))
+        placeholderMouthLayer.path = mouthPath
+        placeholderMouthLayer.fillColor = nil
+        placeholderMouthLayer.strokeColor = NSColor.black.withAlphaComponent(0.46).cgColor
+        placeholderMouthLayer.lineWidth = 2
+        placeholderMouthLayer.lineCap = .round
+
+        placeholderHighlightLayer.path = CGPath(ellipseIn: CGRect(x: 44, y: 34, width: 18, height: 11), transform: nil)
+        placeholderHighlightLayer.fillColor = NSColor.white.withAlphaComponent(0.28).cgColor
     }
 
     private func color(for state: NormalizedPetState) -> NSColor {
@@ -151,11 +236,11 @@ public final class AnimationEngine {
         case .idle:
             return .systemBlue
         case .running:
-            return .systemGreen
+            return .systemTeal
         case .waiting:
-            return .systemYellow
+            return .systemIndigo
         case .failed:
-            return .systemRed
+            return .systemBlue
         case .review:
             return .systemPurple
         case .waving, .jumping:

@@ -20,6 +20,27 @@ struct PetRegistryTests {
 
         #expect(pets.map { $0.id } == ["valid"])
         #expect(pets.first?.displayName == "Valid")
+        #expect(pets.first?.validationStatus == .loadable)
+    }
+
+    @Test("registry follows symlinked pets root")
+    func listsPackagesFromSymlinkedPetsRoot() throws {
+        let restoreEnv = preservePackageOverride()
+        defer { restoreEnv() }
+
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let target = root.appendingPathComponent("onedrive-pets", isDirectory: true)
+        let symlink = root.appendingPathComponent("pets", isDirectory: true)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: target)
+        try makePet(target.appendingPathComponent("meru-photo-companion", isDirectory: true), displayName: "Meru", id: "meru-photo-companion", hasSpritesheet: true)
+
+        let registry = PetRegistry(petsRoot: symlink)
+        let pets = try registry.availablePets()
+
+        #expect(pets.map(\.id) == ["meru-photo-companion"])
+        #expect(pets.first?.displayName == "Meru")
     }
 
     @Test("registry accepts manifest-only packages")
@@ -38,6 +59,47 @@ struct PetRegistryTests {
         let pets = try registry.availablePets()
 
         #expect(pets.map { $0.id } == ["manifest"])
+        #expect(pets.first?.validationStatus == .loadable)
+    }
+
+    @Test("registry reports compatible package when spritesheet path is missing but default asset exists")
+    func reportsCompatibleMissingSpritesheetPath() throws {
+        let restoreEnv = preservePackageOverride()
+        defer { restoreEnv() }
+
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let petRoot = root.appendingPathComponent("webp-pet", isDirectory: true)
+        try FileManager.default.createDirectory(at: petRoot, withIntermediateDirectories: true)
+        try """
+        {"id":"webp-pet","displayName":"WebP Pet"}
+        """.write(to: petRoot.appendingPathComponent("pet.json"), atomically: true, encoding: .utf8)
+        FileManager.default.createFile(atPath: petRoot.appendingPathComponent("spritesheet.webp").path, contents: Data())
+
+        let registry = PetRegistry(petsRoot: root)
+        let allPets = try registry.allPetEntries()
+
+        #expect(allPets.count == 1)
+        #expect(allPets[0].validationStatus == .compatible)
+        #expect(allPets[0].diagnostic?.resolvedSpritesheetPath == "spritesheet.webp")
+        #expect(try PetPackageLoader(petsRoot: root).loadPackage(at: petRoot).codexSpritesheetURL?.lastPathComponent == "spritesheet.webp")
+    }
+
+    @Test("registry keeps broken packages visible with diagnostics")
+    func reportsBrokenPackageDiagnostics() throws {
+        let restoreEnv = preservePackageOverride()
+        defer { restoreEnv() }
+
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try makePet(root.appendingPathComponent("broken", isDirectory: true), displayName: "Broken", id: "broken", hasSpritesheet: false)
+
+        let registry = PetRegistry(petsRoot: root)
+        let allPets = try registry.allPetEntries()
+
+        #expect(allPets.map(\.id) == ["broken"])
+        #expect(allPets[0].validationStatus == .broken)
+        #expect(allPets[0].diagnostic?.message.contains("spritesheet") == true)
     }
 
     @Test("load best package prefers selected pet id when valid")

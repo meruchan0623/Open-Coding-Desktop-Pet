@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Testing
 @testable import OpenCodingDesktopPetCore
 
@@ -89,10 +90,54 @@ struct PetPackageLoaderTests {
         #expect(package.animations[.jumping]?.type == .spritesheet)
     }
 
+    @Test("spritesheet fallback infers atlas columns from image dimensions")
+    func fallbackSpritesheetInfersAtlasColumns() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        {
+          "displayName": "Photo Pet",
+          "description": "Test pet",
+          "spritesheetPath": "spritesheet.png"
+        }
+        """.write(to: root.appendingPathComponent("pet.json"), atomically: true, encoding: .utf8)
+        try writePNG(
+            width: 192 * 8,
+            height: 208 * 9,
+            to: root.appendingPathComponent("spritesheet.png")
+        )
+
+        let package = try PetPackageLoader().loadPackage(at: root)
+
+        #expect(package.animations[.failed]?.columns == 8)
+        #expect(package.animations[.failed]?.rows == 9)
+        #expect(package.animations[.failed]?.cellWidth == 192)
+        #expect(package.animations[.failed]?.cellHeight == 208)
+    }
+
     private func temporaryDirectory() throws -> URL {
         let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
+    }
+
+    private func writePNG(width: Int, height: Int, to url: URL) throws {
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        )
+        guard let data = rep?.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try data.write(to: url)
     }
 }

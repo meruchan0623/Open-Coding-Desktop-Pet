@@ -21,7 +21,12 @@ let package = Package(
             name: "PetCtl",
             dependencies: ["OpenCodingDesktopPetCore"]
         ),
-        .target(name: "OpenCodingDesktopPetCore"),
+        .target(
+            name: "OpenCodingDesktopPetCore",
+            swiftSettings: [
+                .unsafeFlags(["-disable-dynamic-actor-isolation"])
+            ]
+        ),
         .testTarget(
             name: "OpenCodingDesktopPetTests",
             dependencies: ["OpenCodingDesktopPetCore"],

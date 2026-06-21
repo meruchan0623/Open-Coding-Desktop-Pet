@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 public enum PetPackageLoaderError: Error, Equatable {
@@ -59,7 +60,9 @@ public final class PetPackageLoader {
         let id = (object["id"] as? String) ?? rootURL.lastPathComponent
         let displayName = (object["displayName"] as? String) ?? id
         let description = (object["description"] as? String) ?? ""
-        let spritesheetPath = object["spritesheetPath"] as? String
+        let diagnostic = registry.diagnosePackage(rootURL: rootURL)
+        let spritesheetPath = diagnostic.resolvedSpritesheetPath
+            ?? object["spritesheetPath"] as? String
         let codexSpritesheetURL = spritesheetPath.map { rootURL.appendingPathComponent($0) }
 
         let animations = try loadAnimations(rootURL: rootURL, fallbackSpritesheetURL: codexSpritesheetURL)
@@ -82,14 +85,15 @@ public final class PetPackageLoader {
         var result: [NormalizedPetState: AnimationManifest] = [:]
 
         if let fallbackSpritesheetURL {
+            let geometry = fallbackSpritesheetGeometry(for: fallbackSpritesheetURL)
             for state in NormalizedPetState.allCases {
                 result[state] = AnimationManifest(
                     type: .spritesheet,
                     file: fallbackSpritesheetURL.lastPathComponent,
-                    columns: 8,
-                    rows: 9,
-                    cellWidth: 192,
-                    cellHeight: 208,
+                    columns: geometry.columns,
+                    rows: geometry.rows,
+                    cellWidth: geometry.cellWidth,
+                    cellHeight: geometry.cellHeight,
                     state: state
                 )
             }
@@ -110,6 +114,27 @@ public final class PetPackageLoader {
         }
 
         return result
+    }
+
+    private func fallbackSpritesheetGeometry(for url: URL) -> SpritesheetGeometry {
+        let defaultGeometry = SpritesheetAnimator.codexGeometry
+        guard let data = try? Data(contentsOf: url),
+              let rep = NSBitmapImageRep(data: data) else {
+            return defaultGeometry
+        }
+
+        let columns = rep.pixelsWide / defaultGeometry.cellWidth
+        let rows = rep.pixelsHigh / defaultGeometry.cellHeight
+        guard columns > 0, rows > 0 else {
+            return defaultGeometry
+        }
+
+        return SpritesheetGeometry(
+            columns: columns,
+            rows: rows,
+            cellWidth: defaultGeometry.cellWidth,
+            cellHeight: defaultGeometry.cellHeight
+        )
     }
 
     private func manifestDirectoryName(for state: NormalizedPetState) -> String {

@@ -18,6 +18,14 @@ public enum CodexPaths {
 
     public static func firstExistingStateDatabase(codexHome: URL) -> URL? {
         stateDatabaseCandidates(codexHome: codexHome)
-            .first { FileManager.default.fileExists(atPath: $0.path) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+            .max { lhs, rhs in
+                modificationDate(lhs) < modificationDate(rhs)
+            }
+    }
+
+    private static func modificationDate(_ url: URL) -> Date {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+            ?? .distantPast
     }
 }

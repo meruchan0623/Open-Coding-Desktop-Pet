@@ -39,6 +39,22 @@ public enum SpritesheetAnimator {
         }
     }
 
+    public static func frames(
+        for state: NormalizedPetState,
+        geometry: SpritesheetGeometry = codexGeometry
+    ) -> [SpritesheetFrame] {
+        let frames = codexFrames(for: state)
+            .filter { $0.column < geometry.columns && $0.row < geometry.rows }
+
+        if frames.isEmpty, state != .idle {
+            return self.frames(for: .idle, geometry: geometry)
+        }
+
+        return frames.isEmpty
+            ? [.init(row: 0, column: 0, duration: 0.280)]
+            : frames
+    }
+
     public static func contentsRect(
         frame: SpritesheetFrame,
         geometry: SpritesheetGeometry = codexGeometry,
@@ -73,15 +89,18 @@ public enum SpritesheetAnimator {
             )
         }
     }
+
 }
 
 @MainActor
 public final class SpritesheetLayerAnimator {
     private let layer: CALayer
-    private let geometry: SpritesheetGeometry
+    private var geometry: SpritesheetGeometry
     private var frames: [SpritesheetFrame] = []
+    private var frameImages: [CGImage] = []
     private var frameIndex = 0
     private var timer: Timer?
+    private var atlasImage: CGImage?
 
     public init(layer: CALayer, geometry: SpritesheetGeometry = SpritesheetAnimator.codexGeometry) {
         self.layer = layer
@@ -89,14 +108,27 @@ public final class SpritesheetLayerAnimator {
         self.layer.contentsGravity = .resizeAspect
         self.layer.magnificationFilter = .nearest
         self.layer.minificationFilter = .nearest
+        var actions = self.layer.actions ?? [:]
+        actions["contents"] = NSNull()
+        actions["contentsRect"] = NSNull()
+        self.layer.actions = actions
     }
 
     public func setImage(_ image: NSImage?) {
-        layer.contents = image
+        atlasImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        frameImages = []
+        layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        layer.contents = nil
     }
 
-    public func play(state: NormalizedPetState) {
-        frames = SpritesheetAnimator.codexFrames(for: state)
+    public func play(
+        state: NormalizedPetState,
+        geometry: SpritesheetGeometry = SpritesheetAnimator.codexGeometry
+    ) {
+        self.geometry = geometry
+        frames = SpritesheetAnimator.frames(for: state, geometry: geometry)
+        let croppedFrames = Self.cropFrames(frames, from: atlasImage, geometry: geometry)
+        frameImages = croppedFrames.count == frames.count ? croppedFrames : []
         frameIndex = 0
         timer?.invalidate()
         applyCurrentFrame()
@@ -110,11 +142,45 @@ public final class SpritesheetLayerAnimator {
 
     private func applyCurrentFrame() {
         guard !frames.isEmpty else { return }
-        layer.contentsRect = SpritesheetAnimator.contentsRect(frame: frames[frameIndex], geometry: geometry)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if frameImages.indices.contains(frameIndex) {
+            layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+            layer.contents = frameImages[frameIndex]
+        } else {
+            layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+            layer.contents = nil
+        }
+        CATransaction.commit()
+    }
+
+    private static func cropFrames(
+        _ frames: [SpritesheetFrame],
+        from atlasImage: CGImage?,
+        geometry: SpritesheetGeometry
+    ) -> [CGImage] {
+        guard let atlasImage else { return [] }
+        guard geometry.columns > 0, geometry.rows > 0, geometry.cellWidth > 0, geometry.cellHeight > 0 else {
+            return []
+        }
+        let inferredCellWidth = atlasImage.width / max(1, geometry.columns)
+        let inferredCellHeight = atlasImage.height / max(1, geometry.rows)
+        let cellWidth = inferredCellWidth > 0 ? inferredCellWidth : geometry.cellWidth
+        let cellHeight = inferredCellHeight > 0 ? inferredCellHeight : geometry.cellHeight
+
+        return frames.compactMap { frame in
+            let rect = CGRect(
+                x: frame.column * cellWidth,
+                y: frame.row * cellHeight,
+                width: cellWidth,
+                height: cellHeight
+            )
+            return atlasImage.cropping(to: rect)
+        }
     }
 
     private func scheduleNextFrame() {
-        guard !frames.isEmpty else { return }
+        guard !frames.isEmpty, frameImages.count == frames.count else { return }
         let duration = frames[frameIndex].duration
         timer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
             Task { @MainActor in
