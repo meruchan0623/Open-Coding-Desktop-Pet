@@ -48,6 +48,16 @@ public struct NormalizedSessionSnapshot: Equatable, Sendable {
     public var lastToolCallSummary: String?
     public var summary: String?
     public var dismissalKey: String?
+    public var subagentCount: Int = 0
+    public var activeSubagents: Int = 0
+    public var subagentTypes: [String] = []
+    public var taskCount: Int = 0
+    public var tasksInProgress: Int = 0
+    public var tasksCompleted: Int = 0
+    public var isLoopTask: Bool = false
+    public var isGoalTask: Bool = false
+    public var model: String?
+    public var entrypoint: String?
 
     public init(
         id: String,
@@ -63,7 +73,17 @@ public struct NormalizedSessionSnapshot: Equatable, Sendable {
         lastToolCallSummary: String? = nil,
         responseRequirement: UserResponseRequirement = .none,
         summary: String? = nil,
-        dismissalKey: String? = nil
+        dismissalKey: String? = nil,
+        subagentCount: Int = 0,
+        activeSubagents: Int = 0,
+        subagentTypes: [String] = [],
+        taskCount: Int = 0,
+        tasksInProgress: Int = 0,
+        tasksCompleted: Int = 0,
+        isLoopTask: Bool = false,
+        isGoalTask: Bool = false,
+        model: String? = nil,
+        entrypoint: String? = nil
     ) {
         self.responseRequirement = responseRequirement
         self.id = id
@@ -79,6 +99,16 @@ public struct NormalizedSessionSnapshot: Equatable, Sendable {
         self.lastToolCallSummary = lastToolCallSummary
         self.summary = summary
         self.dismissalKey = dismissalKey
+        self.subagentCount = subagentCount
+        self.activeSubagents = activeSubagents
+        self.subagentTypes = subagentTypes
+        self.taskCount = taskCount
+        self.tasksInProgress = tasksInProgress
+        self.tasksCompleted = tasksCompleted
+        self.isLoopTask = isLoopTask
+        self.isGoalTask = isGoalTask
+        self.model = model
+        self.entrypoint = entrypoint
     }
 }
 

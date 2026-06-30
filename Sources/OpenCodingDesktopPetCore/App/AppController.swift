@@ -50,6 +50,7 @@ public final class AppController {
         }
     )
     private var codexHome: URL
+    private var claudeHome: URL
     private var petPackage: PetPackage
     private var petsRoot: URL
     private var petRegistry: PetRegistry
@@ -57,10 +58,13 @@ public final class AppController {
     private let preferencesStore: PreferencesStore
     private var preferences: OverlayPreferences
     private let stateEngine: StateEngine
-    private var adapter: CodexStatusAdapter
+    private var codexAdapter: CodexStatusAdapter
+    private var claudeCodeAdapter: ClaudeCodeStatusAdapter?
     private var animationEngine: AnimationEngine?
-    private var adapterTask: Task<Void, Never>?
-    private var diagnosticTask: Task<Void, Never>?
+    private var codexAdapterTask: Task<Void, Never>?
+    private var claudeCodeAdapterTask: Task<Void, Never>?
+    private var codexDiagnosticTask: Task<Void, Never>?
+    private var claudeCodeDiagnosticTask: Task<Void, Never>?
     private var shellTask: Task<Void, Never>?
     private let shellAdapter: ShellIntegrationAdapter
     private let workflowHints: WorkflowHintProvider
@@ -72,14 +76,16 @@ public final class AppController {
     private let taskCardOrderCoordinator = TaskCardOrderCoordinator()
     private var recentCompletedCardsByID: [String: PetActivityCard] = [:]
     private var statusCardDismissalRegistry = StatusCardDismissalRegistry()
-    private var currentBatchCodexIDs: Set<String> = []
-    private let completedCardHoldDuration: TimeInterval = 5
+    private var currentBatchIDsBySource: [String: Set<String>] = [:]
+    private var completedCardHoldDuration: TimeInterval = 5
 
     public init(
         codexHome: URL = CodexPaths.defaultCodexHome(),
+        claudeHome: URL = ClaudeCodePaths.defaultClaudeHome(),
         pollInterval: TimeInterval = 1.0
     ) {
         self.codexHome = codexHome
+        self.claudeHome = claudeHome
         let preferencesStore = PreferencesStore()
         let loadedPreferences: OverlayPreferences
         do {
@@ -93,6 +99,8 @@ public final class AppController {
         }
         let effectiveCodexHome = loadedPreferences.codexHomePath
             .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? codexHome
+        let effectiveClaudeHome = loadedPreferences.claudeCodeHomePath
+            .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? claudeHome
 
         self.overlayController = OverlayWindowController(
             preferences: loadedPreferences
@@ -107,14 +115,24 @@ public final class AppController {
         self.preferences = loadedPreferences
         self.stateEngine = StateEngine()
         self.codexHome = effectiveCodexHome
+        self.claudeHome = effectiveClaudeHome
         self.petsRoot = effectiveCodexHome.appendingPathComponent("pets", isDirectory: true)
         self.petRegistry = PetRegistry(petsRoot: petsRoot)
         self.selectedPetStore = SelectedPetStore()
         self.selectedPetStore.save(selectedPetID: loadedPreferences.selectedPetID)
-        self.adapter = CodexStatusAdapter(
+        self.codexAdapter = CodexStatusAdapter(
             codexHome: effectiveCodexHome,
             pollInterval: loadedPreferences.pollIntervalSeconds > 0 ? loadedPreferences.pollIntervalSeconds : pollInterval
         )
+        // Auto-detect Claude Code sessions
+        if ClaudeCodePaths.recentSessionFiles(claudeHome: effectiveClaudeHome).isEmpty == false {
+            self.claudeCodeAdapter = ClaudeCodeStatusAdapter(
+                claudeHome: effectiveClaudeHome,
+                pollInterval: loadedPreferences.pollIntervalSeconds > 0 ? loadedPreferences.pollIntervalSeconds : pollInterval
+            )
+        } else {
+            self.claudeCodeAdapter = nil
+        }
         self.shellAdapter = ShellIntegrationAdapter()
         self.workflowHints = WorkflowHintProvider()
         self.petPackage = PetPackageLoader(
@@ -202,48 +220,84 @@ public final class AppController {
     }
 
     private func startAdapterStreams() {
-        adapterTask?.cancel()
-        diagnosticTask?.cancel()
+        codexAdapterTask?.cancel()
+        codexDiagnosticTask?.cancel()
+        claudeCodeAdapterTask?.cancel()
+        claudeCodeDiagnosticTask?.cancel()
         shellTask?.cancel()
 
-        adapterTask = Task { @MainActor [weak self] in
+        // Start Codex adapter stream
+        codexAdapterTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                try await self.adapter.start()
-                for await snapshot in self.adapter.snapshots {
-                    if snapshot.sourceApp == "codex-batch-boundary" {
-                        let activeIDs = self.currentBatchCodexIDs
-                        self.snapshotsByID = self.snapshotsByID.filter { key, value in
-                            value.sourceApp != "codex" || activeIDs.contains(key)
-                        }
-                        self.currentBatchCodexIDs.removeAll()
-                    } else {
-                        if snapshot.sourceApp == "codex" {
-                            self.currentBatchCodexIDs.insert(snapshot.id)
-                        }
-                        self.snapshotsByID[snapshot.id] = snapshot
-                    }
-                    let state = self.stateEngine.resolve(
-                        snapshots: Array(self.snapshotsByID.values),
-                        now: Date()
-                    )
-                    self.applyResolvedState(state)
-                    self.updateStatusBubbleFromCurrentSnapshots()
+                try await self.codexAdapter.start()
+                for await snapshot in self.codexAdapter.snapshots {
+                    self.ingestSnapshot(snapshot, sourceApp: "codex")
                 }
             } catch {
                 self.applyResolvedState(.failed)
             }
         }
-        diagnosticTask = Task { @MainActor [weak self] in
+        codexDiagnosticTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            for await diagnostic in self.adapter.diagnostics {
+            for await diagnostic in self.codexAdapter.diagnostics {
                 self.latestDiagnostic = diagnostic
                 if self.settingsWindowController.isVisible {
                     self.settingsWindowController.update(model: self.currentSettingsModel())
                 }
             }
         }
+
+        // Start Claude Code adapter stream (if adapter was created)
+        if let claudeAdapter = claudeCodeAdapter {
+            claudeCodeAdapterTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await claudeAdapter.start()
+                    for await snapshot in claudeAdapter.snapshots {
+                        self.ingestSnapshot(snapshot, sourceApp: "claude-code")
+                    }
+                } catch {
+                    // Claude Code adapter failure shouldn't affect Codex
+                    Self.logError("Claude Code adapter stream failed: \(error)")
+                }
+            }
+            claudeCodeDiagnosticTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                for await diagnostic in claudeAdapter.diagnostics {
+                    if self.latestDiagnostic == nil
+                        || (diagnostic.status != .unavailable) {
+                        self.latestDiagnostic = diagnostic
+                    }
+                    if self.settingsWindowController.isVisible {
+                        self.settingsWindowController.update(model: self.currentSettingsModel())
+                    }
+                }
+            }
+        }
+
         startShellStreamIfNeeded()
+    }
+
+    /// Ingests a snapshot from any adapter, handling batch boundaries.
+    private func ingestSnapshot(_ snapshot: NormalizedSessionSnapshot, sourceApp: String) {
+        let batchBoundary = "\(sourceApp)-batch-boundary"
+        if snapshot.sourceApp == batchBoundary {
+            let activeIDs = currentBatchIDsBySource[sourceApp] ?? []
+            snapshotsByID = snapshotsByID.filter { key, value in
+                value.sourceApp != sourceApp || activeIDs.contains(key)
+            }
+            currentBatchIDsBySource[sourceApp] = []
+        } else {
+            currentBatchIDsBySource[sourceApp, default: []].insert(snapshot.id)
+            snapshotsByID[snapshot.id] = snapshot
+        }
+        let state = stateEngine.resolve(
+            snapshots: Array(snapshotsByID.values),
+            now: Date()
+        )
+        applyResolvedState(state)
+        updateStatusBubbleFromCurrentSnapshots()
     }
 
     private func startShellStreamIfNeeded() {
@@ -292,17 +346,22 @@ public final class AppController {
     }
 
     public func stop() {
-        adapterTask?.cancel()
-        adapterTask = nil
-        diagnosticTask?.cancel()
-        diagnosticTask = nil
+        codexAdapterTask?.cancel()
+        codexAdapterTask = nil
+        codexDiagnosticTask?.cancel()
+        codexDiagnosticTask = nil
+        claudeCodeAdapterTask?.cancel()
+        claudeCodeAdapterTask = nil
+        claudeCodeDiagnosticTask?.cancel()
+        claudeCodeDiagnosticTask = nil
         shellTask?.cancel()
         shellTask = nil
         statusMenuController?.cleanup()
         statusMenuController = nil
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.adapter.stop()
+            await self.codexAdapter.stop()
+            await self.claudeCodeAdapter?.stop()
         }
     }
 
@@ -333,23 +392,35 @@ public final class AppController {
     }
 
     private func reloadCodexState() {
-        adapterTask?.cancel()
-        diagnosticTask?.cancel()
+        codexAdapterTask?.cancel()
+        codexDiagnosticTask?.cancel()
+        claudeCodeAdapterTask?.cancel()
+        claudeCodeDiagnosticTask?.cancel()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.adapter.stop()
-            self.adapter = CodexStatusAdapter(
+            await self.codexAdapter.stop()
+            await self.claudeCodeAdapter?.stop()
+            self.codexAdapter = CodexStatusAdapter(
                 codexHome: self.codexHome,
                 pollInterval: self.preferences.pollIntervalSeconds
             )
+            // Re-detect Claude Code sessions
+            if ClaudeCodePaths.recentSessionFiles(claudeHome: self.claudeHome).isEmpty == false {
+                self.claudeCodeAdapter = ClaudeCodeStatusAdapter(
+                    claudeHome: self.claudeHome,
+                    pollInterval: self.preferences.pollIntervalSeconds > 0 ? self.preferences.pollIntervalSeconds : 1.0
+                )
+            } else {
+                self.claudeCodeAdapter = nil
+            }
             self.snapshotsByID.removeAll()
             self.latestDiagnostic = nil
             self.recentCompletedCardsByID.removeAll()
             self.statusCardDismissalRegistry.restoreAll()
-            self.currentBatchCodexIDs.removeAll()
+            self.currentBatchIDsBySource.removeAll()
             self.updateHiddenStatusCardsMenuState()
             self.taskCardOrderCoordinator.reset()
-            self.reloadStatusText = "Codex 状态已重载 \(Date())"
+            self.reloadStatusText = "Agent 状态已重载 \(Date())"
             self.startAdapterStreams()
             self.applyResolvedState(.idle)
             self.updateStatusBubbleFromCurrentSnapshots()
@@ -442,11 +513,14 @@ public final class AppController {
             let nextCodexHome = newPreferences.codexHomePath
                 .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? CodexPaths.defaultCodexHome()
             codexHome = nextCodexHome
+            let nextClaudeHome = newPreferences.claudeCodeHomePath
+                .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? ClaudeCodePaths.defaultClaudeHome()
+            claudeHome = nextClaudeHome
             petsRoot = codexHome.appendingPathComponent("pets", isDirectory: true)
             petRegistry = PetRegistry(petsRoot: petsRoot)
         }
         if impact.requiresCodexAdapterRestart {
-            restartCodexAdapter()
+            restartAdapters()
         }
         do {
             try preferencesStore.save(newPreferences)
@@ -472,21 +546,33 @@ public final class AppController {
         }
     }
 
-    private func restartCodexAdapter() {
-        adapterTask?.cancel()
-        diagnosticTask?.cancel()
+    private func restartAdapters() {
+        codexAdapterTask?.cancel()
+        codexDiagnosticTask?.cancel()
+        claudeCodeAdapterTask?.cancel()
+        claudeCodeDiagnosticTask?.cancel()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.adapter.stop()
-            self.adapter = CodexStatusAdapter(
+            await self.codexAdapter.stop()
+            await self.claudeCodeAdapter?.stop()
+            self.codexAdapter = CodexStatusAdapter(
                 codexHome: self.codexHome,
                 pollInterval: self.preferences.pollIntervalSeconds
             )
+            // Re-detect Claude Code
+            if ClaudeCodePaths.recentSessionFiles(claudeHome: self.claudeHome).isEmpty == false {
+                self.claudeCodeAdapter = ClaudeCodeStatusAdapter(
+                    claudeHome: self.claudeHome,
+                    pollInterval: self.preferences.pollIntervalSeconds > 0 ? self.preferences.pollIntervalSeconds : 1.0
+                )
+            } else {
+                self.claudeCodeAdapter = nil
+            }
             self.snapshotsByID.removeAll()
             self.latestDiagnostic = nil
             self.recentCompletedCardsByID.removeAll()
             self.statusCardDismissalRegistry.restoreAll()
-            self.currentBatchCodexIDs.removeAll()
+            self.currentBatchIDsBySource.removeAll()
             self.updateHiddenStatusCardsMenuState()
             self.taskCardOrderCoordinator.reset()
             self.startAdapterStreams()
@@ -497,7 +583,6 @@ public final class AppController {
             }
         }
     }
-
     private func applyResolvedState(_ state: NormalizedPetState) {
         currentResolvedState = state
         animationEngine?.apply(state: state)

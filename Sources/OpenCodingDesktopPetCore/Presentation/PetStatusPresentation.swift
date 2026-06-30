@@ -237,6 +237,7 @@ public struct PetStatusPresenter {
             suggestedAction: suggestedAction(
                 state: effectiveResolvedState,
                 activity: semanticActivity,
+                responseRequirement: focus?.responseRequirement ?? .none,
                 language: language
             ),
             sessionCount: activeSnapshots.count,
@@ -268,6 +269,7 @@ public struct PetStatusPresenter {
             suggestedAction: suggestedAction(
                 state: action.visualState,
                 activity: action.semanticActivity,
+                responseRequirement: .none,
                 language: language
             ),
             activityCards: []
@@ -434,7 +436,7 @@ public struct PetStatusPresenter {
             )
         }
 
-        if snapshot.sourceApp == "codex",
+        if snapshot.sourceApp == "codex" || snapshot.sourceApp == "claude-code",
            !snapshot.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return snapshot.title
         }
@@ -445,8 +447,8 @@ public struct PetStatusPresenter {
         return Localizer.text(localizerKey(for: snapshot.state), language: language)
     }
 
-    private func isNoisyCodexTitle(_ title: String, sourceApp: String) -> Bool {
-        guard sourceApp == "codex" else {
+    private func isNoisyAgentTitle(_ title: String, sourceApp: String) -> Bool {
+        guard sourceApp == "codex" || sourceApp == "claude-code" else {
             return false
         }
 
@@ -467,6 +469,70 @@ public struct PetStatusPresenter {
             "# Files mentioned"
         ]
         return noisyPrefixes.contains { trimmedTitle.hasPrefix($0) }
+    }
+
+    /// Claude Code-specific activity detail text.
+    private func claudeCodeActivityDetail(
+        for snapshot: NormalizedSessionSnapshot,
+        language: AppLanguage
+    ) -> String {
+        if let tool = snapshot.activeTool {
+            switch language {
+            case .zhHans:
+                return "Claude 正在 \(claudeToolVerb(tool))"
+            case .en:
+                return "Claude is \(claudeToolVerbEN(tool))"
+            }
+        }
+
+        switch snapshot.state {
+        case .failed:
+            return language == .zhHans ? "Claude Code 任务需要处理" : "Claude Code task needs attention"
+        case .jumping:
+            return language == .zhHans ? "Claude Code 任务完成" : "Claude Code task completed"
+        case .waiting:
+            return language == .zhHans ? "等待你确认" : "Waiting for confirmation"
+        case .review:
+            return language == .zhHans ? "计划模式" : "Plan mode"
+        default:
+            return language == .zhHans ? "正在处理 Claude Code 任务" : "Handling Claude Code task"
+        }
+    }
+
+    private func claudeToolVerb(_ tool: String) -> String {
+        switch tool {
+        case "Bash": return "执行命令"
+        case "Read": return "读取文件"
+        case "Write": return "写入文件"
+        case "Edit": return "编辑文件"
+        case "Agent": return "运行子代理"
+        case "Grep": return "搜索代码"
+        case "Glob": return "查找文件"
+        case "WebSearch": return "搜索网络"
+        case "WebFetch": return "获取网页"
+        case "TaskCreate", "TaskUpdate": return "管理任务"
+        case "Skill": return "调用技能"
+        case "AskUserQuestion": return "询问用户"
+        default: return "使用 \(tool)"
+        }
+    }
+
+    private func claudeToolVerbEN(_ tool: String) -> String {
+        switch tool {
+        case "Bash": return "running commands"
+        case "Read": return "reading files"
+        case "Write": return "writing files"
+        case "Edit": return "editing files"
+        case "Agent": return "running a subagent"
+        case "Grep": return "searching code"
+        case "Glob": return "finding files"
+        case "WebSearch": return "searching the web"
+        case "WebFetch": return "fetching URLs"
+        case "TaskCreate", "TaskUpdate": return "managing tasks"
+        case "Skill": return "using a skill"
+        case "AskUserQuestion": return "asking a question"
+        default: return "using \(tool)"
+        }
     }
 
     private func codexActivityDetail(
@@ -642,7 +708,7 @@ public struct PetStatusPresenter {
             return "\(activeSnapshots.count) sessions: \(focus.title)"
         }
 
-        if focus.sourceApp == "codex" {
+        if focus.sourceApp == "codex" || focus.sourceApp == "claude-code" {
             if let output = focus.lastPlaintextOutput, !output.isEmpty {
                 return sanitized(output)
             }
@@ -659,7 +725,7 @@ public struct PetStatusPresenter {
         if let output = focus.lastPlaintextOutput, !output.isEmpty {
             return sanitized(output)
         }
-        if focus.sourceApp == "codex",
+        if (focus.sourceApp == "codex" || focus.sourceApp == "claude-code"),
            (focus.responseRequirement != .none || focus.state == .waiting || focus.activeLanguage != nil),
            let summary = focus.summary,
            !summary.isEmpty {
@@ -667,6 +733,9 @@ public struct PetStatusPresenter {
         }
         if focus.sourceApp == "codex" {
             return codexActivityDetail(for: focus, language: language)
+        }
+        if focus.sourceApp == "claude-code" {
+            return claudeCodeActivityDetail(for: focus, language: language)
         }
         if let summary = focus.summary, !summary.isEmpty {
             return sanitized(summary)
@@ -1193,6 +1262,7 @@ public struct PetStatusPresenter {
     private func suggestedAction(
         state: NormalizedPetState,
         activity: SemanticActivity?,
+        responseRequirement: UserResponseRequirement,
         language: AppLanguage
     ) -> String? {
         switch language {
@@ -1202,7 +1272,7 @@ public struct PetStatusPresenter {
             }
             switch state {
             case .waiting:
-                return "回到 Codex 或终端处理确认"
+                return responseRequirement != .none ? "回到 Codex 或终端处理确认" : nil
             case .failed:
                 return "查看最近错误输出"
             case .review:
@@ -1218,7 +1288,7 @@ public struct PetStatusPresenter {
             }
             switch state {
             case .waiting:
-                return "Return to Codex or Terminal to respond"
+                return responseRequirement != .none ? "Return to Codex or Terminal to respond" : nil
             case .failed:
                 return "Check the latest error output"
             case .review:

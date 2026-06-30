@@ -48,6 +48,7 @@ public struct OverlayPreferences: Codable, Equatable, Sendable {
     public var lockAspectRatio: Bool
     public var language: AppLanguage
     public var codexHomePath: String?
+    public var claudeCodeHomePath: String?
     public var selectedPetID: String?
     public var showStatusBubble: Bool
     public var statusBubblePlacement: StatusBubblePlacement
@@ -194,6 +195,7 @@ public struct OverlayPreferences: Codable, Equatable, Sendable {
         lockAspectRatio: Bool = false,
         language: AppLanguage = .zhHans,
         codexHomePath: String? = nil,
+        claudeCodeHomePath: String? = nil,
         selectedPetID: String? = nil,
         showStatusBubble: Bool = true,
         statusBubblePlacement: StatusBubblePlacement = .top,
@@ -213,6 +215,7 @@ public struct OverlayPreferences: Codable, Equatable, Sendable {
         self.lockAspectRatio = lockAspectRatio
         self.language = language
         self.codexHomePath = codexHomePath
+        self.claudeCodeHomePath = claudeCodeHomePath
         self.selectedPetID = selectedPetID
         self.showStatusBubble = showStatusBubble
         self.statusBubblePlacement = statusBubblePlacement
@@ -234,6 +237,7 @@ public struct OverlayPreferences: Codable, Equatable, Sendable {
         case lockAspectRatio
         case language
         case codexHomePath
+        case claudeCodeHomePath
         case selectedPetID
         case showStatusBubble
         case statusBubblePlacement
@@ -260,6 +264,7 @@ public struct OverlayPreferences: Codable, Equatable, Sendable {
         self.lockAspectRatio = try container.decodeIfPresent(Bool.self, forKey: .lockAspectRatio) ?? true
         self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .zhHans
         self.codexHomePath = try container.decodeIfPresent(String.self, forKey: .codexHomePath)
+        self.claudeCodeHomePath = try container.decodeIfPresent(String.self, forKey: .claudeCodeHomePath)
         self.selectedPetID = try container.decodeIfPresent(String.self, forKey: .selectedPetID)
         self.showStatusBubble = try container.decodeIfPresent(Bool.self, forKey: .showStatusBubble) ?? true
         self.statusBubblePlacement = normalizedPlacement

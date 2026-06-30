@@ -23,6 +23,12 @@ public struct CodexStatusDiagnostic: Equatable, Sendable {
     public var state: NormalizedPetState
     public var status: CodexSourceStatus
     public var message: String?
+    public var sourceAgent: String = "codex"
+    public var entrypoint: String?
+    public var subagentCount: Int = 0
+    public var activeSubagents: Int = 0
+    public var taskCount: Int = 0
+    public var tasksInProgress: Int = 0
 
     public init(
         codexHome: URL,
@@ -40,7 +46,13 @@ public struct CodexStatusDiagnostic: Equatable, Sendable {
         localizedStatusText: String? = nil,
         state: NormalizedPetState,
         status: CodexSourceStatus,
-        message: String?
+        message: String?,
+        sourceAgent: String = "codex",
+        entrypoint: String? = nil,
+        subagentCount: Int = 0,
+        activeSubagents: Int = 0,
+        taskCount: Int = 0,
+        tasksInProgress: Int = 0
     ) {
         self.codexHome = codexHome
         self.databasePath = databasePath
@@ -58,5 +70,11 @@ public struct CodexStatusDiagnostic: Equatable, Sendable {
         self.state = state
         self.status = status
         self.message = message
+        self.sourceAgent = sourceAgent
+        self.entrypoint = entrypoint
+        self.subagentCount = subagentCount
+        self.activeSubagents = activeSubagents
+        self.taskCount = taskCount
+        self.tasksInProgress = tasksInProgress
     }
 }
